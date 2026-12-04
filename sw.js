@@ -1,46 +1,99 @@
 // Офлайн-кэш. При обновлении сайта поднять версию в CACHE.
-const CACHE = "monetki-v134";
+const CACHE = "monetki-v135";
+const cacheVersion = name => Number(name.slice("monetki-v".length));
 const START_URL = self.registration.scope;
 const APP_SHELL = new URL("index.html", START_URL).href;
-const FILES = [START_URL, APP_SHELL, "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "badge-96.png"];
+const FILES = ["manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "badge-96.png"];
 
 // Ставим кэш по файлу: если какой-то не скачался (плохая сеть), установка не срывается целиком.
 // Но без index.html новую версию не ставим — останется старая, рабочая.
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(FILES.map(f => c.add(f)))
-    .then(() => c.match(APP_SHELL)).then(hit => { if (!hit) throw new Error("index.html не скачался"); }))
-    .then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(async cache => {
+    await Promise.all([
+      downloadApp(true).then(({response}) => cache.put(APP_SHELL, response)),
+      Promise.allSettled(FILES.map(file => timeout(cache.add(file), 6000)))
+    ]);
+    await self.skipWaiting();
+  }));
 });
 // Все PWA лежат на одном сайте 7ivanshulgin7.github.io и делят хранилище кэшей:
-// чистим только свои старые версии (monetki-v…), чужие (kk-, terapiya-…) и шрифты не трогаем.
+// оставляем одну предыдущую версию с рабочей страницей и чистим только более старые кэши Монеток.
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("monetki-v") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    try {
+      const names = await olderCaches();
+      const backup = await previousApp(names);
+      await Promise.all(names.filter(name => !backup || name !== backup.name).map(name => caches.delete(name)));
+    } catch (_) {}
+    await self.clients.claim();
+  })());
 });
-const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+function timeout(promise, ms){
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
 // Если копии приложения нет совсем (например, браузер очистил кэш) — понятная заглушка вместо ERR_FAILED
 const OFFLINE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Монетки</title>' +
   '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0C0C0E;color:#eee;font:16px system-ui;text-align:center;padding:24px">' +
-  '<div><div style="font-size:48px">🪙</div><h2>Нет связи</h2><p style="opacity:.7">Монетки ещё не сохранились на телефоне для работы без сети.<br>Откройте их один раз с интернетом.</p>' +
-  '<button onclick="location.reload()" style="margin-top:12px;padding:12px 20px;border:0;border-radius:12px;background:#0F6E64;color:#fff;font:inherit">Попробовать ещё раз</button></div>';
+  '<div><div style="font-size:48px">🪙</div><h2>Нет связи</h2><p style="opacity:.7">Не удалось загрузить Монетки. Проверьте подключение и попробуйте ещё раз.</p>' +
+  '<button onclick="location.reload()" style="margin-top:12px;padding:12px 20px;border:0;border-radius:12px;background:#0F6E64;color:#fff;font:inherit">Попробовать ещё раз</button></div>' +
+  '<script>addEventListener("online",()=>location.reload(),{once:true})</script>';
 
-async function cachedApp(){
-  const options = { cacheName: CACHE };
+async function cachedApp(name = CACHE){
+  const options = { cacheName: name };
   return (await caches.match(APP_SHELL, options)) || caches.match(START_URL, options);
 }
 
-async function openApp(){
+async function olderCaches(){
+  const names = await caches.keys();
+  return names.filter(name => /^monetki-v\d+$/.test(name) && cacheVersion(name) < cacheVersion(CACHE))
+    .sort((a, b) => cacheVersion(b) - cacheVersion(a));
+}
+
+async function previousApp(names){
+  for (const name of names) {
+    const response = await cachedApp(name);
+    if (response) return {name, response};
+  }
+}
+
+async function downloadApp(requireCurrent = false){
+  async function fetchPage(url){
+    const response = await fetch(url, {cache: "no-store"});
+    const type = response.headers.get("Content-Type") || "";
+    if (!response.ok || response.redirected || !type.toLowerCase().startsWith("text/html")) {
+      throw new Error("Не удалось скачать страницу Монеток");
+    }
+    const match = (await response.clone().text()).match(/\bconst APP_VER='(\d+) /);
+    const current = Boolean(match && Number(match[1]) === cacheVersion(CACHE));
+    if (!match || (requireCurrent && !current)) throw new Error("Нужная версия Монеток ещё не доступна");
+    return {response, current};
+  }
+  return timeout(Promise.any([fetchPage(APP_SHELL), fetchPage(START_URL)]), 15000);
+}
+
+async function restoreApp(requireCurrent = false){
+  const {response, current} = await downloadApp(requireCurrent);
+  if (current) {
+    const copy = response.clone();
+    await caches.open(CACHE).then(cache => cache.put(APP_SHELL, copy)).catch(() => {});
+  }
+  return response;
+}
+
+async function openApp(event){
   const saved = await cachedApp().catch(() => null);
   if (saved) return saved;
 
+  const backup = await olderCaches().then(previousApp).catch(() => null);
+  if (backup) {
+    event.waitUntil(restoreApp(true).catch(() => {}));
+    return backup.response;
+  }
+
   try {
-    const response = await timeout(fetch(APP_SHELL, { cache: "no-store" }), 6000);
-    const type = response.headers.get("Content-Type") || "";
-    if (response.ok && !response.redirected && type.toLowerCase().startsWith("text/html")) {
-      // Восстанавливаем копию до открытия страницы, чтобы следующий запуск был доступен без сети.
-      const copy = response.clone();
-      await caches.open(CACHE).then(cache => cache.put(APP_SHELL, copy)).catch(() => {});
-      return response;
-    }
+    return await restoreApp();
   } catch (_) {}
 
   return new Response(OFFLINE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -49,7 +102,8 @@ async function openApp(){
 self.addEventListener("message", e => {
   const port = e.ports[0];
   if (e.data !== "monetki:offline-status" || !port) return;
-  e.waitUntil(cachedApp().then(hit => Boolean(hit), () => null).then(ready => port.postMessage(ready)));
+  const ready = cachedApp().then(hit => hit || olderCaches().then(previousApp));
+  e.waitUntil(ready.then(hit => Boolean(hit), () => null).then(value => port.postMessage(value)));
 });
 
 self.addEventListener("fetch", e => {
@@ -71,7 +125,7 @@ self.addEventListener("fetch", e => {
   if (url.origin !== location.origin) return;
   // Каждая версия открывается из своего кэша. Если копия пропала, восстанавливаем её из сети.
   if (req.mode === "navigate") {
-    e.respondWith(openApp());
+    e.respondWith(openApp(e));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || timeout(fetch(req), 6000).then(r => {
