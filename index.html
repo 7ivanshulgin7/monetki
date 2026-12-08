@@ -134,8 +134,12 @@ button,a,label,input,select,summary,[role=button]{touch-action:manipulation}
 .ms-tips b,.ms-rows b,.ms-pair b{white-space:nowrap}.ms-rows span{min-width:0}
 #stats{gap:10px;min-height:100%;padding-bottom:10px;touch-action:pan-y pinch-zoom}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:8px}.shead h1{margin:0}.shead .month b{min-width:0}
-.card.capital-row{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-top:auto;padding:10px 14px}
+.card.capital-card{gap:4px;margin-top:auto;padding:10px 14px}
+.capital-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .capital-row .num{white-space:nowrap}.capital-change{margin-inline-start:auto;font-size:13px}
+.capital-chart{display:block;width:100%;height:auto;max-height:88px}
+.capital-chart text{font-size:11px;fill:var(--muted)}
+.capital-chart text:last-of-type{fill:var(--fg);font-weight:600}
 .ms-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ms-two div{display:flex;flex-direction:column;gap:1px}.ms-two b{font-size:20px}
 .ms-lay{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px}
 .ms-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}.ms-leg span{display:flex;align-items:center;gap:5px;white-space:nowrap}.ms-leg i{width:8px;height:8px;border-radius:2px}.ms-leg b{color:var(--fg);font-weight:600}
@@ -1472,27 +1476,45 @@ function openReg(id){
 }
 
 /* ---------- аналитика ---------- */
-// Сумма остатков всех счетов на начало месяца и на конец выбранного периода.
-function capitalForMonth(m,date){
-  const accounts=S.items.filter(it=>it.g==='acc');
-  const total=through=>{
-    const all=flows(null,through);
-    return accounts.reduce((sum,it)=>sum+itemValue(it,{},all),0);
-  };
-  const start=total(addDays(m+'-01',-1));
-  const end=total(ym(date)===m?date:addDays(addMonth(m,1)+'-01',-1));
-  return {start,end,change:end-start};
+function capitalAt(accounts,date){
+  const all=flows(null,date);
+  return accounts.reduce((sum,it)=>sum+itemValue(it,{},all),0);
 }
 
-function capitalRow(m,date){
-  if(!S.items.some(it=>it.g==='acc'))return '';
-  const {start,end,change}=capitalForMonth(m,date);
+function capitalChart(accounts,m,lastDay,start,end){
+  const first=S.ops.reduce((earliest,o)=>o.d<earliest?o.d:earliest,lastDay);
+  if(!S.ops.some(o=>o.d<=lastDay))return '';
+  const months=[5,4,3,2,1,0].map(offset=>addMonth(m,-offset)).filter(month=>month>=ym(first));
+  const opening=months.length===1?start:capitalAt(accounts,addDays(months[0]+'-01',-1));
+  const balances=[opening,...months.map(month=>month===m?end:capitalAt(accounts,addDays(addMonth(month,1)+'-01',-1)))];
+  const low=Math.min(...balances),high=Math.max(...balances);
+  const x=i=>14+280*i/months.length;
+  const y=value=>high===low?27:9+36*(high-value)/(high-low);
+  const points=balances.map((value,i)=>x(i).toFixed(1)+','+y(value).toFixed(1)).join(' ');
+  const color=end>opening?'var(--good)':end<opening?'var(--bad)':'var(--accent)';
+  const summary=months.map((month,i)=>monthLabel(month)+' · '+rub(balances[i+1])).join(', ');
+  return '<svg class="capital-chart" viewBox="0 0 308 65" role="img" aria-label="Динамика капитала по месяцам">'+
+    '<desc>'+summary+'</desc><line x1="14" x2="294" y1="'+y(opening)+'" y2="'+y(opening)+'" stroke="var(--line)" stroke-dasharray="3 3"/>'+
+    '<polygon points="14,49 '+points+' 294,49" fill="'+color+'" opacity=".10"/>'+
+    '<polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>'+
+    months.map((month,i)=>'<circle cx="'+x(i+1)+'" cy="'+y(balances[i+1])+'" r="'+(month===m?3.5:2)+'" fill="'+color+'">'+
+      '<title>'+monthLabel(month)+' · '+rub(balances[i+1])+'</title></circle>'+
+      '<text x="'+x(i+1)+'" y="62" text-anchor="'+(month===m?'end':'middle')+'">'+MON_S[+month.slice(5)-1]+'</text>').join('')+
+    '</svg>';
+}
+
+function capitalCard(m,date){
+  const accounts=S.items.filter(it=>it.g==='acc');
+  if(!accounts.length)return '';
+  const lastDay=ym(date)===m?date:addDays(addMonth(m,1)+'-01',-1);
+  const start=capitalAt(accounts,addDays(m+'-01',-1)),end=capitalAt(accounts,lastDay),change=end-start;
   const delta=Math.round(change);
   const color=delta>0?'var(--good)':delta<0?'var(--bad)':'var(--muted)';
   const percent=start>0&&!_mask?' ('+Math.abs(change/start*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%)':'';
   const trend=delta?(delta>0?'+':'−')+rub(Math.abs(delta))+percent:'Без изменений';
-  return '<div class="card capital-row"><span>Общий капитал</span><b class="num">'+rub(end)+'</b>'+
-    '<span class="capital-change" style="color:'+color+'"><span class="num">'+trend+'</span> за месяц</span></div>';
+  return '<div class="card capital-card"><div class="capital-row"><span>Общий капитал</span><b class="num">'+rub(end)+'</b>'+
+    '<span class="capital-change" style="color:'+color+'"><span class="num">'+trend+'</span> за месяц</span></div>'+
+    capitalChart(accounts,m,lastDay,start,end)+'</div>';
 }
 
 function moveStatsMonth(offset){
@@ -1508,13 +1530,13 @@ function renderStats(){
   const date=today(),m=statMonth;
   if(!S||!S.ops.length){
     stats.innerHTML='<h1>Аналитика</h1><div class="empty">Появится, когда будут операции.</div>'+
-      (S?capitalRow(ym(date),date):'');
+      (S?capitalCard(ym(date),date):'');
     return;
   }
   stats.innerHTML='<div class="shead"><h1>Аналитика</h1><div class="month" style="padding:0">'+
     '<button id="s-prev" aria-label="Предыдущий месяц">‹</button><b>'+monthLabel(m)+'</b>'+
     '<button id="s-next" aria-label="Следующий месяц"'+(m===ym(date)?' disabled':'')+'>›</button></div></div>'+
-    richSummary(m)+capitalRow(m,date);
+    richSummary(m)+capitalCard(m,date);
   $('s-prev').onclick=()=>moveStatsMonth(-1);
   $('s-next').onclick=()=>moveStatsMonth(1);
   if($('lay-more'))$('lay-more').onclick=()=>{
@@ -1705,7 +1727,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='137 от 08.12.2026';
+const APP_VER='138 от 08.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
