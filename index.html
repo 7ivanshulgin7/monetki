@@ -137,9 +137,12 @@ button,a,label,input,select,summary,[role=button]{touch-action:manipulation}
 .card.capital-card{gap:4px;margin-top:auto;padding:10px 14px}
 .capital-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .capital-row .num{white-space:nowrap}.capital-change{margin-inline-start:auto;font-size:13px}
-.capital-chart{display:block;width:100%;height:auto;max-height:88px}
-.capital-chart text{font-size:11px;fill:var(--muted)}
-.capital-chart text:last-of-type{fill:var(--fg);font-weight:600}
+.capital-chart{display:block;width:100%;height:50px}
+.capital-months{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:0;text-align:center}
+.capital-month{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.capital-month .num{font-size:10px;white-space:nowrap}
+.capital-month:last-child>span{color:var(--fg);font-weight:600}
+.capital-average{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-size:13px}
 .ms-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ms-two div{display:flex;flex-direction:column;gap:1px}.ms-two b{font-size:20px}
 .ms-lay{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px}
 .ms-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}.ms-leg span{display:flex;align-items:center;gap:5px;white-space:nowrap}.ms-leg i{width:8px;height:8px;border-radius:2px}.ms-leg b{color:var(--fg);font-weight:600}
@@ -1481,26 +1484,37 @@ function capitalAt(accounts,date){
   return accounts.reduce((sum,it)=>sum+itemValue(it,{},all),0);
 }
 
-function capitalChart(accounts,m,lastDay,start,end){
+const capitalTone=value=>value>0?'var(--good)':value<0?'var(--bad)':'var(--muted)';
+const compactCapital=new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1});
+function capitalDelta(value,compact=false){
+  const delta=Math.round(value),abs=Math.abs(delta);
+  const amount=compact?(!_mask&&abs>=1e6?compactCapital.format(abs):fmt(abs)):rub(abs);
+  return (delta>0?'+':delta<0?'−':'')+amount;
+}
+
+function capitalChart(accounts,m,lastDay,start,end,currentMonth){
   const first=S.ops.reduce((earliest,o)=>o.d<earliest?o.d:earliest,lastDay);
   if(!S.ops.some(o=>o.d<=lastDay))return '';
   const months=[5,4,3,2,1,0].map(offset=>addMonth(m,-offset)).filter(month=>month>=ym(first));
   const opening=months.length===1?start:capitalAt(accounts,addDays(months[0]+'-01',-1));
   const balances=[opening,...months.map(month=>month===m?end:capitalAt(accounts,addDays(addMonth(month,1)+'-01',-1)))];
+  const changes=months.map((month,i)=>balances[i+1]-balances[i]);
   const low=Math.min(...balances),high=Math.max(...balances);
-  const x=i=>14+280*i/months.length;
+  const x=i=>i?308*(i-.5)/months.length:2;
   const y=value=>high===low?27:9+36*(high-value)/(high-low);
   const points=balances.map((value,i)=>x(i).toFixed(1)+','+y(value).toFixed(1)).join(' ');
   const color=end>opening?'var(--good)':end<opening?'var(--bad)':'var(--accent)';
   const summary=months.map((month,i)=>monthLabel(month)+' · '+rub(balances[i+1])).join(', ');
-  return '<svg class="capital-chart" viewBox="0 0 308 65" role="img" aria-label="Динамика капитала по месяцам">'+
-    '<desc>'+summary+'</desc><line x1="14" x2="294" y1="'+y(opening)+'" y2="'+y(opening)+'" stroke="var(--line)" stroke-dasharray="3 3"/>'+
-    '<polygon points="14,49 '+points+' 294,49" fill="'+color+'" opacity=".10"/>'+
+  const closed=changes.filter((_,i)=>months[i]!==currentMonth);
+  const mean=closed.length?Math.round(closed.reduce((sum,value)=>sum+value,0)/closed.length):0;
+  return '<svg class="capital-chart" viewBox="0 0 308 50" preserveAspectRatio="none" role="img" aria-label="Динамика капитала по месяцам">'+
+    '<desc>'+summary+'</desc><line x1="2" x2="306" y1="'+y(opening)+'" y2="'+y(opening)+'" stroke="var(--line)" stroke-dasharray="3 3"/>'+
+    '<polygon points="2,49 '+points+' '+x(months.length)+',49" fill="'+color+'" opacity=".10"/>'+
     '<polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>'+
-    months.map((month,i)=>'<circle cx="'+x(i+1)+'" cy="'+y(balances[i+1])+'" r="'+(month===m?3.5:2)+'" fill="'+color+'">'+
-      '<title>'+monthLabel(month)+' · '+rub(balances[i+1])+'</title></circle>'+
-      '<text x="'+x(i+1)+'" y="62" text-anchor="'+(month===m?'end':'middle')+'">'+MON_S[+month.slice(5)-1]+'</text>').join('')+
-    '</svg>';
+    months.map((month,i)=>'<circle cx="'+x(i+1)+'" cy="'+y(balances[i+1])+'" r="'+(month===m?3.5:2.5)+'" fill="'+capitalTone(Math.round(changes[i]))+'"/>').join('')+
+    '</svg><div class="capital-months">'+months.map((month,i)=>'<div class="capital-month" title="'+monthLabel(month)+' · '+capitalDelta(changes[i])+'">'+
+      '<span>'+MON_S[+month.slice(5)-1]+'</span><b class="num" style="color:'+capitalTone(Math.round(changes[i]))+'">'+capitalDelta(changes[i],true)+'</b></div>').join('')+'</div>'+
+    (closed.length?'<div class="capital-average"><span class="sub">В среднем за полный месяц</span><b class="num" style="color:'+capitalTone(mean)+'">'+capitalDelta(mean)+'</b></div>':'');
 }
 
 function capitalCard(m,date){
@@ -1509,12 +1523,12 @@ function capitalCard(m,date){
   const lastDay=ym(date)===m?date:addDays(addMonth(m,1)+'-01',-1);
   const start=capitalAt(accounts,addDays(m+'-01',-1)),end=capitalAt(accounts,lastDay),change=end-start;
   const delta=Math.round(change);
-  const color=delta>0?'var(--good)':delta<0?'var(--bad)':'var(--muted)';
+  const color=capitalTone(delta);
   const percent=start>0&&!_mask?' ('+Math.abs(change/start*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%)':'';
-  const trend=delta?(delta>0?'+':'−')+rub(Math.abs(delta))+percent:'Без изменений';
+  const trend=delta?capitalDelta(delta)+percent:'Без изменений';
   return '<div class="card capital-card"><div class="capital-row"><span>Общий капитал</span><b class="num">'+rub(end)+'</b>'+
     '<span class="capital-change" style="color:'+color+'"><span class="num">'+trend+'</span> за месяц</span></div>'+
-    capitalChart(accounts,m,lastDay,start,end)+'</div>';
+    capitalChart(accounts,m,lastDay,start,end,ym(date))+'</div>';
 }
 
 function moveStatsMonth(offset){
@@ -1727,7 +1741,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='138 от 08.12.2026';
+const APP_VER='139 от 08.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
