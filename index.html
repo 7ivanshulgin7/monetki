@@ -132,11 +132,10 @@ button,a,label,input,select,summary,[role=button]{touch-action:manipulation}
 .trow{display:flex;align-items:center;gap:10px}.trow .track{flex:1}.trow span{font-size:13px;white-space:nowrap}
 .ms-pair{display:grid;grid-template-columns:1fr 1fr;gap:22px;font-size:14px}.ms-pair div{display:flex;justify-content:space-between;gap:6px}.ms-pair span{color:var(--muted)}
 .ms-tips b,.ms-rows b,.ms-pair b{white-space:nowrap}.ms-rows span{min-width:0}
-#stats:has(.shead){gap:8px;padding-bottom:10px}
-/* простая аналитика растягивается на весь экран: шапка сверху, «Духота» снизу, карточки между */
-#stats.fit{min-height:100%;justify-content:space-between}
+#stats{gap:10px;min-height:100%;padding-bottom:10px;touch-action:pan-y pinch-zoom}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:8px}.shead h1{margin:0}.shead .month b{min-width:0}
-#stats:has(.shead){gap:10px}
+.card.capital-row{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-top:auto;padding:10px 14px}
+.capital-row .num{white-space:nowrap}.capital-change{margin-inline-start:auto;font-size:13px}
 .ms-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ms-two div{display:flex;flex-direction:column;gap:1px}.ms-two b{font-size:20px}
 .ms-lay{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px}
 .ms-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}.ms-leg span{display:flex;align-items:center;gap:5px;white-space:nowrap}.ms-leg i{width:8px;height:8px;border-radius:2px}.ms-leg b{color:var(--fg);font-weight:600}
@@ -246,14 +245,6 @@ nav button[aria-current="page"]{color:var(--accent);font-weight:600}
 .adr.sum>b{width:58px;text-align:right;font-size:17px}.adb{display:flex;gap:3px;margin-left:auto}
 .adb button,.adb i{width:26px;height:30px;border-radius:7px;border:0;background:var(--sunk);color:var(--muted);font:inherit;font-weight:700;font-style:normal;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .adb button[aria-pressed=true],.adb i.on{background:var(--accent);color:#fff}.adr.sum .adb i{width:23px}
-.lfr{background:var(--sunk);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;margin-bottom:4px}.lfbig{font-size:24px;font-weight:700}.lfbig .sub{font-size:13px;font-weight:400}
-.lfleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}.lfleg span{display:flex;align-items:center;gap:4px}.lfleg i{width:8px;height:8px;border-radius:2px}.lfleg b{color:var(--fg);font-weight:600}
-.lfst{position:sticky;top:-16px;z-index:2;background:var(--surface);display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
-.lfh{margin:12px 0 2px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.lfrow{display:flex;align-items:center;gap:8px;font-size:15px;min-height:40px}.lfrow .grow{flex:1;min-width:0}.lfrow .sub{font-size:13px}
-.lfi,.lfn,.lfrow select{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:6px 8px;min-height:36px;color:var(--fg);font-size:16px;width:100px;text-align:right;font-variant-numeric:tabular-nums}
-.lfn{flex:1;width:auto;text-align:left}.lfrow select{width:auto;text-align:left}
-.lfg{border-top:1px solid var(--line);padding:4px 0}
 .field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .field input,.field select{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 10px;min-height:42px;color:var(--fg);font-size:15px}
 .psel{position:relative;display:inline-flex;align-items:center;gap:5px;color:#fff;border-radius:10px;padding:7px 10px;min-width:0;max-width:calc(50% - 14px);cursor:pointer}
@@ -335,7 +326,6 @@ details.arch .archbody{display:flex;flex-direction:column;gap:8px;padding-top:6p
 .chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:4px 0 10px}.chk input{width:20px;height:20px}
 .pright .btn.small{min-height:34px;padding:4px 12px}
 .notice{background:var(--accent-soft);border-radius:14px;padding:14px;font-size:14px;display:flex;flex-direction:column;gap:10px}
-.mv{width:34px;height:34px;border-radius:10px;border:0;background:var(--sunk);color:inherit;display:grid;place-items:center;cursor:pointer}.mv:disabled{opacity:.3;cursor:default}
 
 /* подпись itivan: V всегда розовая; на светлом — чёрная окантовка V */
 .sig{display:block;width:88px;height:auto;overflow:visible}
@@ -787,10 +777,10 @@ function svg(path,size,stroke){return '<svg width="'+(size||26)+'" height="'+(si
 
 /* ---------- расчёты ---------- */
 // Расход по категории = пришло в неё − вернулось из неё. Доход = ушло из источника. Баланс = старт + пришло − ушло.
-function flows(month){
+function flows(month,through){
   const r={};
   for(const o of S.ops){
-    if(month&&ym(o.d)!==month)continue;
+    if((month&&ym(o.d)!==month)||(through&&o.d>through))continue;
     (r[o.to]=r[o.to]||{i:0,o:0}).i+=o.sum;(r[o.from]=r[o.from]||{i:0,o:0}).o+=o.sum;
   }
   return r;
@@ -833,7 +823,7 @@ function credit(r){
 function regActive(r,month){if(r.credit)return credit(r).rem>0||regDone(r,month);return !r.until||month<=r.until}
 
 /* ---------- состояние UI ---------- */
-let typeSel=null,typeSpan=12;let tab='coins', month=ym(today()), showIn=false, statMonth=ym(today());
+let tab='coins', month=ym(today()), showIn=false, statMonth=ym(today());
 
 // новые иконки (v2): один раз подбираем значки по названию монет
 function refreshIcons(){
@@ -944,8 +934,8 @@ function renderMsum(cm){
       else if(a==='tidy-later'){try{localStorage.setItem('monetki.tidySnooze',addDays(today(),14))}catch(e){}render()}
       else if(a.startsWith('dyn:'))openDyn(a.slice(4));
       return}
-    statMonth=cm;statDetail=false;tab='stats';render()};
-  el.onkeydown=e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();statMonth=cm;statDetail=false;tab='stats';render()}};
+    statMonth=cm;tab='stats';render()};
+  el.onkeydown=e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();statMonth=cm;tab='stats';render()}};
 }
 // из чего сложились доходы месяца: источник (и подкатегория, если одна крупная) — полоска в оттенках цвета доходов
 function incBar(m){
@@ -973,7 +963,6 @@ function avgCard(m){
       '<div class="tr tr2">'+cats.map(x=>barRow('<span style="color:var(--fg)">'+esc(x.c.name)+'</span>',rub(x.v)+' <span class="sub" style="font-weight:400">/ '+fmt(x.a)+'</span>',null,[[x.a/cmax,'var(--line)'],[x.v/cmax,x.v>x.a*1.05?'var(--bad)':'var(--accent)']],null,' class="tn tlink" data-act="dyn:'+x.c.id+'"')).join('')+'</div>':'')+
     '</div>';
 }
-// аналитика по-простому: та же сводка, но подробнее; «Духота» открывает все блоки
 // простая аналитика в стиле древа: сверху общие цифры и полосы структуры, ветками — из чего они сложились
 let layOpen=(()=>{try{return localStorage.getItem('monetki.layOpen')==='1'}catch(e){return false}})();
 const tnRow=(dot,name,val,col,extra)=>'<div '+(extra||'class="tn"')+'>'+(dot?'<i style="background:'+dot+'"></i>':'')+'<span class="grow">'+name+'</span><b class="num"'+(col?' style="color:'+col+'"':'')+'>'+val+'</b></div>';
@@ -1007,7 +996,7 @@ function richSummary(m){
     (inc.length?'<div class="ms-lay">'+inc.map(([id,v],i)=>'<i style="width:'+(v/it*100)+'%;background:color-mix(in srgb,var(--in) '+shade(i)+'%,transparent)"></i>').join('')+'</div>'+
       '<div class="tr">'+inc.map(([id,v],i)=>tnRow('color-mix(in srgb,var(--in) '+shade(i)+'%,transparent)',id==='_'?'Прочее':esc(byId(id).name),fmt(v)+pct(v,it))).join('')+'</div>':'')+
     '<div class="troot"><span class="grow">Итог месяца</span><b class="num" style="color:'+(net>=0?'var(--good)':'var(--bad)')+'">'+(net>=0?'+':'−')+rub(Math.abs(net))+'</b></div>'+
-    '</div>'+avgCard(m)+'<div style="display:flex;gap:8px"><button class="btn" id="s-life" style="flex:1;min-height:36px;padding:6px;font-size:15px">🎯 Хочу жить так</button><button class="btn" id="s-detail" style="flex:1;min-height:36px;padding:6px;font-size:15px">🤓 Духота</button></div>';
+    '</div>'+avgCard(m);
 }
 function renderCoins(){
   const first=!S;$('first-run').hidden=!first;$('bands').hidden=first;
@@ -1483,139 +1472,76 @@ function openReg(id){
 }
 
 /* ---------- аналитика ---------- */
-// открытые блоки аналитики: по умолчанию «Месяц» и «Категории»
-const statOpen=new Set((()=>{try{const v=JSON.parse(localStorage.getItem('monetki.statOpen'));if(Array.isArray(v))return v}catch(e){}return ['month','cats']})());
-const STAT_KEYS=['money','month','year','cats','types'];
-// порядок блоков аналитики — тоже на этом устройстве; новые блоки добавляются в конец
-const statOrder=(()=>{let v=[];try{v=JSON.parse(localStorage.getItem('monetki.statOrder'))||[]}catch(e){}v=v.filter(k=>STAT_KEYS.includes(k));return v.concat(STAT_KEYS.filter(k=>!v.includes(k)))})();
-const statPos=k=>statOrder.indexOf(k);let statEdit=false;
-let statDetail=(()=>{try{return localStorage.getItem('monetki.statDetail')==='1'}catch(e){return false}})();
-const setDetail=v=>{statDetail=v;try{localStorage.setItem('monetki.statDetail',v?'1':'0')}catch(e){}};
-// плавная линия через точки (монотонный кубический сплайн: не уходит ниже нуля и не даёт ложных горбов)
-function smoothPath(P){
-  const n=P.length;if(n<3)return 'M'+P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L');
-  const d=[],m=[];for(let i=0;i<n-1;i++)d.push((P[i+1][1]-P[i][1])/(P[i+1][0]-P[i][0]));
-  m[0]=d[0];m[n-1]=d[n-2];for(let i=1;i<n-1;i++)m[i]=d[i-1]*d[i]<=0?0:(d[i-1]+d[i])/2;
-  for(let i=0;i<n-1;i++){if(d[i]===0){m[i]=m[i+1]=0;continue}const a=m[i]/d[i],b=m[i+1]/d[i],h=a*a+b*b;if(h>9){const t=3/Math.sqrt(h);m[i]=t*a*d[i];m[i+1]=t*b*d[i]}}
-  let s='M'+P[0][0].toFixed(1)+','+P[0][1].toFixed(1);
-  for(let i=0;i<n-1;i++){const h=(P[i+1][0]-P[i][0])/3;s+='C'+(P[i][0]+h).toFixed(1)+','+(P[i][1]+m[i]*h).toFixed(1)+' '+(P[i+1][0]-h).toFixed(1)+','+(P[i+1][1]-m[i+1]*h).toFixed(1)+' '+P[i+1][0].toFixed(1)+','+P[i+1][1].toFixed(1)}
-  return s;
+// Сумма остатков всех счетов на начало месяца и на конец выбранного периода.
+function capitalForMonth(m,date){
+  const accounts=S.items.filter(it=>it.g==='acc');
+  const total=through=>{
+    const all=flows(null,through);
+    return accounts.reduce((sum,it)=>sum+itemValue(it,{},all),0);
+  };
+  const start=total(addDays(m+'-01',-1));
+  const end=total(ym(date)===m?date:addDays(addMonth(m,1)+'-01',-1));
+  return {start,end,change:end-start};
 }
+
+function capitalRow(m,date){
+  if(!S.items.some(it=>it.g==='acc'))return '';
+  const {start,end,change}=capitalForMonth(m,date);
+  const delta=Math.round(change);
+  const color=delta>0?'var(--good)':delta<0?'var(--bad)':'var(--muted)';
+  const percent=start>0&&!_mask?' ('+Math.abs(change/start*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%)':'';
+  const trend=delta?(delta>0?'+':'−')+rub(Math.abs(delta))+percent:'Без изменений';
+  return '<div class="card capital-row"><span>Общий капитал</span><b class="num">'+rub(end)+'</b>'+
+    '<span class="capital-change" style="color:'+color+'"><span class="num">'+trend+'</span> за месяц</span></div>';
+}
+
+function moveStatsMonth(offset){
+  if(!S||!S.ops.length)return;
+  const m=addMonth(statMonth,offset);
+  if(m>ym(today()))return;
+  statMonth=m;
+  renderStats();
+}
+
 function renderStats(){
-  if(S&&S.ops.length&&!statDetail){const m=statMonth,isCur=m===ym(today());
-    $('stats').classList.add('fit');
-    $('stats').innerHTML='<div class="shead"><h1>Аналитика</h1><div class="month" style="padding:0"><button id="s-prev" aria-label="Предыдущий месяц">‹</button><b>'+monthLabel(m)+'</b><button id="s-next" aria-label="Следующий месяц"'+(isCur?' disabled':'')+'>›</button></div></div>'+richSummary(m);
-    $('s-prev').onclick=()=>{statMonth=addMonth(statMonth,-1);renderStats()};
-    $('s-next').onclick=()=>{if(!isCur){statMonth=addMonth(statMonth,1);renderStats()}};
-    $('s-detail').onclick=()=>{setDetail(true);renderStats()};$('s-life').onclick=openLife;
-    if($('lay-more'))$('lay-more').onclick=()=>{layOpen=!layOpen;try{localStorage.setItem('monetki.layOpen',layOpen?'1':'0')}catch(e){}renderStats()};
-    $('stats').querySelectorAll('[data-act^="dyn:"]').forEach(x=>x.onclick=()=>openDyn(x.dataset.act.slice(4)));return}
-  $('stats').classList.remove('fit');
-  let h='<h1 style="display:flex;align-items:center;gap:8px"><span style="flex:1">Аналитика</span>'+(S&&S.ops.length&&!statEdit?'<button id="s-simple" class="btn small" style="font-size:14px">Попроще</button>':'')+(S&&S.ops.length?'<button id="s-order" class="btn small" style="font-size:14px" aria-pressed="'+statEdit+'">'+(statEdit?'Готово':'Порядок')+'</button>':'')+'</h1>';const B={};
-  if(!S||!S.ops.length){$('stats').innerHTML=h+'<div class="empty">Появится, когда будут операции.</div>';return}
-  const cur=ym(today()),m=statMonth,isCur=m===cur,day=isCur?+today().slice(8):31;
-  // деньги сейчас — всегда на сегодня
-  const all=flows(null),accs=S.items.filter(x=>x.g==='acc'&&!x.hidden).map(it=>({it,v:itemValue(it,{},all)}));
-  const live=accs.filter(a=>!a.it.reval).reduce((s,a)=>s+a.v,0),sav=accs.filter(a=>a.it.reval).reduce((s,a)=>s+a.v,0);
-  // блоки сворачиваются; какие открыты — запоминаем на этом устройстве
-  // в свёрнутом виде видно главное: заголовок, короткая «зацепка» и ключевая цифра
-  const sec=(key,title,meta,body,tease)=>'<details class="card" data-asec="'+key+'"'+(statOpen.has(key)?' open':'')+'><summary><span class="grow" style="min-width:0"><h2>'+title+'</h2>'+(tease?'<span class="sub" style="display:block;margin-top:2px">'+tease+'</span>':'')+'</span>'+(statEdit?'<span style="display:flex;gap:6px">'+[[-1,'M6 15l6-6 6 6','Выше'],[1,'M6 9l6 6 6-6','Ниже']].map(([d,p,l])=>'<button class="mv" data-mv="'+key+'" data-d="'+d+'" aria-label="'+l+'"'+(statPos(key)+d<0||statPos(key)+d>=statOrder.length?' disabled':'')+'><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="'+p+'"/></svg></button>').join('')+'</span>':'<b class="num" style="white-space:nowrap">'+meta+'</b><svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>')+'</summary><div class="secbody">'+body+'</div></details>';
-  B.money=sec('money','Деньги сейчас',rub(live+sav),
-     '<div class="two"><div><div class="sub">Живые</div><b class="num">'+rub(live)+'</b></div><div><div class="sub">Накопления</div><b class="num">'+rub(sav)+'</b></div></div>'+
-     accs.map(a=>'<div class="row" style="font-size:14px"><span class="grow sub" style="font-size:14px">'+esc(a.it.name)+'</span><span class="num">'+rub(a.v)+'</span></div>').join(''),
-     'живые '+rub(live)+' · накопления '+rub(sav));
-  // выбор месяца
-  const {prev,now,throughToday,usual}=spendingComparison(m,day),inc=monthIncome(m);
-  B.month=sec('month',monthLabel(m),'−'+rub(now),
-     '<div class="sub">'+(isCur?'1–'+day+' число':'весь месяц')+'</div><div class="two"><div><div class="sub">Потрачено</div><div class="big num">'+rub(throughToday)+'</div></div><div><div class="sub">'+(isCur?'Обычно к '+day+'-му':'Обычно за месяц')+'</div><div class="big num" style="color:var(--muted)">'+(prev.length?rub(usual):'—')+'</div></div></div>'+
-     '<div class="track"><i style="width:'+Math.min(100,usual?throughToday/usual*100:0)+'%;background:'+(throughToday>usual?'var(--bad)':'var(--accent)')+'"></i></div>'+
-     '<div class="row" style="font-size:14px"><span class="grow sub" style="font-size:14px">Доходы</span><b class="num" style="color:var(--good)">+'+fmt(inc)+'</b></div>'+
-     '<div class="row" style="font-size:14px"><span class="grow sub" style="font-size:14px">Итог месяца</span><b class="num" style="color:'+(inc-now>=0?'var(--good)':'var(--bad)')+'">'+(inc-now>=0?'+':'−')+rub(Math.abs(inc-now))+'</b></div>'+
-     '<div class="sub">'+comparisonCaption(prev.length)+'</div>',
-     usual?(throughToday<=usual?'на '+Math.round((1-throughToday/usual)*100)+'% меньше обычного':'на '+Math.round((throughToday/usual-1)*100)+'% больше обычного')+' · итог '+(inc-now>=0?'+':'−')+fmt(Math.abs(inc-now)):'');
-  // 12 месяцев
-  const ms=[];for(let k=11;k>=0;k--)ms.push(addMonth(cur,-k));
-  const data=ms.map(x=>({m:x,i:monthIncome(x),e:monthSpend(x)}));
-  const max=Math.max(1,...data.map(x=>Math.max(x.i,x.e)));
-  const statSel=Math.max(0,ms.indexOf(m)),s=data[statSel],net=s.i-s.e;
-  const y12=data.reduce((a,x)=>a+x.i-x.e,0);
-  B.year=sec('year','Год',(y12>=0?'+':'−')+rub(Math.abs(y12)),
-     '<div class="row"><span class="grow"></span><span class="sub"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--bar-in)"></i> доход &nbsp;<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--bar-exp)"></i> расход</span></div>'+
-     '<div class="row num" style="background:var(--sunk);border-radius:10px;padding:8px 10px;font-size:13px"><b class="grow">'+monthLabel(s.m)+'</b><span>+'+fmt(s.i)+' · −'+fmt(s.e)+' · <b style="color:'+(net>=0?'var(--good)':'var(--bad)')+'">'+(net>=0?'+':'−')+fmt(Math.abs(net))+'</b></span></div>'+
-     '<div class="bars">'+data.map((x,i)=>'<button data-bar="'+i+'" aria-pressed="'+(i===statSel)+'" aria-label="'+monthLabel(x.m)+'"><i style="height:'+Math.max(2,x.i/max*136)+'px;background:var(--bar-in)"></i><i style="height:'+Math.max(2,x.e/max*136)+'px;background:var(--bar-exp)"></i></button>').join('')+'</div>'+
-     '<div class="blabels">'+data.map(x=>'<span>'+MON_S[+x.m.slice(5)-1]+'</span>').join('')+'</div>',
-     (()=>{const w=data.slice(0,-1).reduce((a,x)=>x.e>a.e?x:a,{e:0,m:cur});const minus=data.filter(x=>x.i<x.e).length;return 'в минусе '+minus+' мес. из 12 · самый дорогой — '+MON[+w.m.slice(5)-1]})());
-  // категории и слои
-  const cats=S.items.filter(x=>x.g==='exp');const full=prev;
-  const rows=cats.map(c=>{const nowv=catSpend(c.id,m),avg=full.length?full.reduce((s,x)=>s+catSpend(c.id,x),0)/full.length:0;return {c,nowv,avg}}).filter(r=>r.nowv||r.avg).sort((a,b)=>b.avg-a.avg);
-  const cmax=Math.max(1,...rows.map(r=>Math.max(r.avg,r.nowv)));
-  const sub=r=>tagRows(r.c.id,m,full,r.avg).map(t=>'<div data-dyn="'+r.c.id+'" data-tag="'+esc(t.key)+'" role="button" tabindex="0" style="padding-left:14px;margin-top:6px;cursor:pointer"><div class="row" style="font-size:13px"><span class="grow sub" style="font-size:13px">в т. ч. '+esc(t.name)+' <span class="num">· '+Math.round(t.avg/(r.avg||1)*100)+'%</span></span><span class="num"><span class="sub">'+fmt(t.nowv)+' · </span>'+rub(t.avg)+'</span></div><div class="track" style="margin-top:3px;height:5px"><i style="width:'+(t.avg/cmax*100)+'%;background:var(--sunk);filter:brightness(.85)"></i><i style="width:'+(t.nowv/cmax*100)+'%;background:var(--bar-exp)"></i></div></div>').join('');
-  B.cats=sec('cats','Категории',rows.length+' шт.','<div class="row sub"><span class="grow"></span>'+(isCur?'сейчас':MON_S[+m.slice(5)-1].toLowerCase())+' · средний месяц</div>'+rows.map(r=>'<div><div data-dyn="'+r.c.id+'" role="button" tabindex="0" style="cursor:pointer"><div class="row" style="font-size:14px"><span class="grow">'+esc(r.c.name)+' <span class="sub">›</span></span><span class="num"><span class="sub">'+fmt(r.nowv)+' · </span><b>'+rub(r.avg)+'</b></span></div><div class="track" style="margin-top:4px"><i style="width:'+(r.avg/cmax*100)+'%;background:var(--sunk);filter:brightness(.85)"></i><i style="width:'+(r.nowv/cmax*100)+'%;background:var(--bar-in)"></i></div></div>'+sub(r)+'</div>').join('')+
-     '<div class="sub">Нажми на категорию или метку, чтобы увидеть динамику по месяцам.</div>',
-     (()=>{if(!rows.length)return '';const top=rows[0];const grow=rows.filter(r=>r.avg>0).map(r=>({r,k:r.nowv/r.avg})).sort((a,b)=>b.k-a.k)[0];return 'больше всего — '+esc(top.c.name)+(isCur&&grow&&grow.k>0.8?' · '+esc(grow.r.c.name)+' уже '+Math.round(grow.k*100)+'% от обычного':'')})());
-  const lay={},det={},expById={};for(const c of cats)expById[c.id]=c;const fs=new Set(full);
-  // деталировка типа: из каких категорий и подкатегорий он складывается
-  const dk=(o,c)=>{const t=(o.tag||'').trim().toLowerCase(),sb=t&&(c.subs||[]).find(x=>x.toLowerCase()===t);return esc(c.name)+(sb?' <span class="sub">· '+esc(sb)+'</span>':'')};
-  const addL=(l,k,v)=>{lay[l]=(lay[l]||0)+v;(det[l]=det[l]||{})[k]=(det[l][k]||0)+v};
-  for(const o of S.ops){if(!fs.has(ym(o.d)))continue;
-    if(expById[o.to]){const c=expById[o.to];addL(opLayer(o,c),dk(o,c),o.sum/full.length)}
-    else if(expById[o.from]){const c=expById[o.from];addL(opLayer(o,c),dk(o,c),-o.sum/full.length)}}
-  for(const k in lay)if(lay[k]<=0)delete lay[k];
-  // динамика типов за 12 месяцев: столбики из четырёх слоёв, нажатие показывает цифры месяца
-  // период графика: 3 мес., 12 мес. или всё время
-  let tms=[];{const first=S.ops.reduce((a,o)=>o.d<a?o.d:a,'9999').slice(0,7);const span=typeSpan||Math.max(1,(+cur.slice(0,4)-+first.slice(0,4))*12+(+cur.slice(5)-+first.slice(5))+1);for(let k=span-1;k>=0;k--)tms.push(addMonth(cur,-k))}
-  const tix={};tms.forEach((x,i)=>tix[x]=i);
-  const tm=tms.map(()=>({}));
-  for(const o of S.ops){const i=tix[ym(o.d)];if(i==null)continue;const r=tm[i];
-    if(expById[o.to]){const l=opLayer(o,expById[o.to]);r[l]=(r[l]||0)+o.sum}else if(expById[o.from]){const l=opLayer(o,expById[o.from]);r[l]=(r[l]||0)-o.sum}}
-  for(const r of tm)for(const k in r)if(r[k]<0)r[k]=0;
-  // линии по типам: тонкие линии, точки на выбранном месяце, лёгкая сетка; нажатие на месяц показывает цифры
-  const LK=Object.keys(LAYERS).filter(k=>tm.some(r=>r[k]));
-  const tmax=Math.max(1,...tm.flatMap(r=>LK.map(k=>r[k]||0)));
-  const ti=typeSel==null||typeSel>=tms.length?tms.length-1:typeSel,tr=tm[ti],tt=Object.values(tr).reduce((a,b)=>a+b,0);
-  const W=340,H=130,PL=30,PR=6,PT=8,PB=4,n=tms.length,X=i=>PL+i*(W-PL-PR)/Math.max(1,n-1),Y=v=>PT+(1-v/tmax)*(H-PT-PB);
-  const step=[5e3,1e4,2e4,25e3,5e4,1e5,2e5].find(st=>tmax/st<=4)||5e5,ticks=[];for(let v=0;v<=tmax;v+=step)ticks.push(v);
-  const kf=v=>_mask?'':v>=1000?Math.round(v/1000)+'к':String(v);
-  const svgc='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;overflow:visible" role="img" aria-label="Траты по типам по месяцам">'+
-    ticks.map(v=>'<line x1="'+PL+'" x2="'+(W-PR)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)" stroke-width="1"/><text x="'+(PL-5)+'" y="'+(Y(v)+3)+'" text-anchor="end" font-size="9" fill="var(--muted)">'+kf(v)+'</text>').join('')+
-    '<line x1="'+X(ti)+'" x2="'+X(ti)+'" y1="'+PT+'" y2="'+(H-PB)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>'+
-    LK.map(k=>'<path fill="none" stroke="var('+LAYERS[k].c+')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="'+smoothPath(tm.map((r,i)=>[X(i),Y(r[k]||0)]))+'"/>').join('')+
-    (n<=12?LK.map(k=>tm.map((r,i)=>i===ti?'':'<circle cx="'+X(i)+'" cy="'+Y(r[k]||0)+'" r="2" fill="var('+LAYERS[k].c+')"/>').join('')).join(''):'')+
-    LK.map(k=>'<circle cx="'+X(ti)+'" cy="'+Y(tr[k]||0)+'" r="4" fill="var('+LAYERS[k].c+')" stroke="var(--surface)" stroke-width="2"/>').join('')+
-    tm.map((r,i)=>'<rect data-tm="'+i+'" x="'+(X(i)-(W-PL-PR)/Math.max(1,n-1)/2)+'" y="0" width="'+((W-PL-PR)/Math.max(1,n-1))+'" height="'+H+'" fill="transparent" style="cursor:pointer"><title>'+monthLabel(tms[i])+'</title></rect>').join('')+'</svg>';
-  const tchart='<div class="row num" style="background:var(--sunk);border-radius:10px;padding:8px 10px;font-size:13px;flex-wrap:wrap;gap:4px 12px"><b style="flex:1 1 100%">'+monthLabel(tms[ti])+' · '+rub(tt)+'</b>'+LK.map(k=>'<span style="white-space:nowrap"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var('+LAYERS[k].c+')"></i> '+LAYERS[k].n+' <b>'+fmt(tr[k]||0)+'</b></span>').join('')+'</div>'+
-    svgc+'<div style="position:relative;height:14px;margin:0 '+(PR/W*100)+'% 0 '+(PL/W*100)+'%">'+tms.map((x,i)=>{const show=n<=12||x.slice(5)==='01';if(!show)return '';const lbl=n<=12?MON_S[+x.slice(5)-1]:x.slice(0,4);return '<span style="position:absolute;left:'+(n>1?i/(n-1)*100:0)+'%;transform:translateX('+(i===0?'0':i===n-1?'-100%':'-50%')+');font-size:10px;color:var(--muted);white-space:nowrap">'+lbl+'</span>'}).join('')+'</div>'+
-    '<div class="chips" style="justify-content:center">'+[[6,'6 мес.'],[12,'12 мес.'],[0,'Всё время']].map(([v,l])=>'<button class="chip" data-tspan="'+v+'" aria-pressed="'+(typeSpan===v)+'">'+l+'</button>').join('')+'</div>';
-  const lsum=Object.values(lay).reduce((a,b)=>a+b,0)||1;
-  B.types=sec('types','Средний месяц по типам',rub(lsum),tchart+'<div class="sub" style="margin-top:4px">В среднем за '+full.length+' мес.</div><div style="display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px">'+Object.keys(LAYERS).filter(k=>lay[k]).map(k=>'<i style="width:'+(lay[k]/lsum*100)+'%;background:var('+LAYERS[k].c+')"></i>').join('')+'</div>'+
-     Object.keys(LAYERS).filter(k=>lay[k]).map(k=>{const rows=Object.entries(det[k]||{}).filter(x=>x[1]>=1).sort((a,b)=>b[1]-a[1]);
-       return '<details class="arch"><summary style="color:var(--fg);font-size:14px"><i style="width:10px;height:10px;border-radius:3px;flex:none;background:var('+LAYERS[k].c+')"></i><span class="grow">'+LAYERS[k].n+' <span class="sub">· '+Math.round(lay[k]/lsum*100)+'%</span></span><b class="num">'+rub(lay[k])+'</b><svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="archbody" style="gap:6px;padding-left:18px">'+
-         rows.map(([n,v])=>'<div><div class="row" style="font-size:13px"><span class="grow">'+n+'</span><span class="num">'+rub(v)+'</span></div><div class="track" style="margin-top:3px;height:5px"><i style="width:'+(v/lay[k]*100)+'%;background:var('+LAYERS[k].c+')"></i></div></div>').join('')+'</div></details>'}).join('')+
-     '<div class="sub">Нажми на тип — покажу, из чего он складывается. Типы меняются в настройках категории.</div>',
-     lay.obl?LAYERS.obl.n.toLowerCase()+' — '+Math.round(lay.obl/lsum*100)+'% трат':'');
-  h+='<div class="month" style="padding:0"><button id="s-prev" aria-label="Предыдущий месяц">‹</button><b>'+monthLabel(m)+'</b><button id="s-next" aria-label="Следующий месяц"'+(isCur?' disabled':'')+'>›</button></div>';
-  h+=statOrder.map(k=>B[k]||'').join('');
-  $('stats').innerHTML=h;
-  $('stats').querySelectorAll('details[data-asec]').forEach(d=>d.addEventListener('toggle',()=>{d.open?statOpen.add(d.dataset.asec):statOpen.delete(d.dataset.asec);try{localStorage.setItem('monetki.statOpen',JSON.stringify([...statOpen]))}catch(e){}}));
-  $('stats').querySelectorAll('[data-tspan]').forEach(b=>b.onclick=()=>{typeSpan=+b.dataset.tspan;typeSel=null;renderStats()});
-  $('stats').querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{typeSel=+b.dataset.tm;renderStats()});
-  $('stats').querySelectorAll('[data-bar]').forEach(b=>b.onclick=()=>{statMonth=ms[+b.dataset.bar];renderStats()});
-  $('s-order').onclick=()=>{statEdit=!statEdit;renderStats()};
-  if($('s-simple'))$('s-simple').onclick=()=>{setDetail(false);renderStats()};
-  $('stats').querySelectorAll('[data-mv]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const i=statPos(b.dataset.mv),j=i+ +b.dataset.d;if(j<0||j>=statOrder.length)return;[statOrder[i],statOrder[j]]=[statOrder[j],statOrder[i]];try{localStorage.setItem('monetki.statOrder',JSON.stringify(statOrder))}catch(e){}renderStats()});
-  $('s-prev').onclick=()=>{statMonth=addMonth(statMonth,-1);renderStats()};
-  $('s-next').onclick=()=>{if(statMonth<cur){statMonth=addMonth(statMonth,1);renderStats()}};
-  $('stats').querySelectorAll('[data-dyn]').forEach(b=>{const go=e=>{e.stopPropagation();openDyn(b.dataset.dyn,b.dataset.tag||'')};b.onclick=go;b.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')go(e)}});
+  const stats=$('stats');
+  const date=today(),m=statMonth;
+  if(!S||!S.ops.length){
+    stats.innerHTML='<h1>Аналитика</h1><div class="empty">Появится, когда будут операции.</div>'+
+      (S?capitalRow(ym(date),date):'');
+    return;
+  }
+  stats.innerHTML='<div class="shead"><h1>Аналитика</h1><div class="month" style="padding:0">'+
+    '<button id="s-prev" aria-label="Предыдущий месяц">‹</button><b>'+monthLabel(m)+'</b>'+
+    '<button id="s-next" aria-label="Следующий месяц"'+(m===ym(date)?' disabled':'')+'>›</button></div></div>'+
+    richSummary(m)+capitalRow(m,date);
+  $('s-prev').onclick=()=>moveStatsMonth(-1);
+  $('s-next').onclick=()=>moveStatsMonth(1);
+  if($('lay-more'))$('lay-more').onclick=()=>{
+    layOpen=!layOpen;
+    try{localStorage.setItem('monetki.layOpen',layOpen?'1':'0')}catch(e){}
+    renderStats();
+  };
+  stats.querySelectorAll('[data-act^="dyn:"]').forEach(x=>x.onclick=()=>openDyn(x.dataset.act.slice(4)));
 }
-// Метки внутри категории: регистр не важен («Алкоголь» = «алкоголь»). Показываем те, что дают ≥15% категории, не больше трёх.
-function tagRows(catId,m,prev,catAvg){
-  const sum={},disp={};
-  const add=(o,k,v)=>{const t=o.tag.trim().toLowerCase();disp[t]=disp[t]||o.tag.trim();sum[t]=sum[t]||{now:0,prev:0};sum[t][k]+=v};
-  const ps=new Set(prev);
-  for(const o of S.ops){if(o.to!==catId||!o.tag||o.reval)continue;const mm=ym(o.d);if(mm===m)add(o,'now',o.sum);else if(ps.has(mm))add(o,'prev',o.sum)}
-  return Object.keys(sum).map(t=>({key:t,name:/^[а-яё]/.test(disp[t])?disp[t][0].toUpperCase()+disp[t].slice(1):disp[t],nowv:sum[t].now,avg:prev.length?sum[t].prev/prev.length:0}))
-    .filter(t=>catAvg&&t.avg>=catAvg*0.15).sort((a,b)=>b.avg-a.avg).slice(0,3);
-}
+
+let statsTouch=null;
+$('stats').addEventListener('touchstart',e=>{
+  statsTouch=e.touches.length===1?e.touches[0]:null;
+},{passive:true});
+$('stats').addEventListener('touchcancel',()=>{statsTouch=null},{passive:true});
+$('stats').addEventListener('touchend',e=>{
+  const start=statsTouch;
+  statsTouch=null;
+  if(!start||e.touches.length)return;
+  const end=Array.from(e.changedTouches).find(t=>t.identifier===start.identifier);
+  if(!end)return;
+  const dx=end.clientX-start.clientX,dy=end.clientY-start.clientY;
+  if(Math.abs(dx)<55||Math.abs(dx)<1.5*Math.abs(dy))return;
+  if(e.cancelable)e.preventDefault();
+  moveStatsMonth(dx<0?1:-1);
+},{passive:false});
+
 /* ---------- динамика категории ---------- */
 let D={cat:null,tag:'',span:12,sel:null};
 function catByMonth(catId,tag){
@@ -1623,66 +1549,6 @@ function catByMonth(catId,tag){
   for(const o of S.ops){if(o.reval&&tag)continue;const hitTag=!tag||(o.tag&&o.tag.trim().toLowerCase()===tag);if(!hitTag)continue;
     const mm=ym(o.d);if(o.to===catId)r[mm]=(r[mm]||0)+o.sum;else if(o.from===catId)r[mm]=(r[mm]||0)-o.sum}
   return r;
-}
-/* ---------- «Хочу жить так»: сколько нужно зарабатывать под желаемую жизнь ---------- */
-const LIFE_KIND={m:'каждый месяц',y:'раз в год',g:'цель'};
-function lifeData(){
-  const cm=ym(today()),prev=[1,2,3,4,5,6].map(k=>addMonth(cm,-k)).filter(x=>S.ops.some(o=>ym(o.d)===x)),n=prev.length||1;
-  const cats=S.items.filter(x=>x.g==='exp'&&!x.hidden).map(c=>({c,a:Math.round(prev.reduce((s,x)=>s+catSpend(c.id,x),0)/n/100)*100}));
-  return {cats,inc:prev.reduce((s,x)=>s+monthIncome(x),0)/n,n:prev.length};
-}
-function lifePlan(){S.life=S.life||{};return Object.assign(S.life,Object.assign({cat:{},goals:[],irr:10,save:10,cush:3,cushHave:0,cushYears:2,tax:0},S.life))}
-function lifeCalc(P,A){
-  const life=A.cats.reduce((s,x)=>s+(P.cat[x.c.id]!=null?+P.cat[x.c.id]:x.a),0)+P.goals.filter(g=>g.k==='m').reduce((s,g)=>s+(+g.sum||0),0);
-  const irr=life*(+P.irr||0)/100;
-  const goals=P.goals.reduce((s,g)=>s+(g.k==='y'?(+g.sum||0)/12:g.k==='g'?Math.max(0,(+g.sum||0)-(+g.have||0))/Math.max(1,(+g.years||1)*12):0),0);
-  const cush=Math.max(0,(+P.cush||0)*(life+irr)-(+P.cushHave||0))/Math.max(1,(+P.cushYears||1)*12);
-  const base=life+irr+goals+cush,sv=Math.min(90,+P.save||0)/100,net=base/(1-sv),save=net-base,tx=Math.min(60,+P.tax||0)/100,gross=net/(1-tx);
-  return {life,irr,goals,cush,save,net,gross,tax:gross-net};
-}
-function openLife(){
-  const P=lifePlan(),A=lifeData(),num=v=>+String(v).replace(/\s/g,'').replace(',','.')||0;
-  const inp=(k,v,ph,w)=>'<input class="lfi" data-lk="'+k+'" inputmode="numeric" value="'+(v===''||v==null?'':v)+'" placeholder="'+(ph==null?'':ph)+'"'+(w?' style="width:'+w+'px"':'')+'>';
-  const res=()=>{const C=lifeCalc(P,A),parts=[['Жизнь','var(--exp)',C.life],['Нерегулярное','var(--l-irr)',C.irr],['Цели','var(--l-obl)',C.goals],['Подушка','var(--l-hob)',C.cush],['Откладывать','var(--good)',C.save],['Налог','var(--muted)',C.tax]].filter(x=>x[2]>0.5);
-    const tot=C.gross||1,diff=A.inc-C.net;
-    return '<div class="lfr"><span class="sub">Нужно зарабатывать'+(C.tax>0?' (до налога)':' (на руки)')+'</span><b class="num lfbig">'+rub(Math.round(C.gross/100)*100)+' <span class="sub">в месяц</span></b>'+
-      '<div class="ms-lay">'+parts.map(x=>'<i style="width:'+(x[2]/tot*100)+'%;background:'+x[1]+'"></i>').join('')+'</div>'+
-      '<div class="lfleg">'+parts.map(x=>'<span><i style="background:'+x[1]+'"></i>'+x[0]+' <b class="num">'+fmt(Math.round(x[2]/100)*100)+'</b></span>').join('')+'</div>'+
-      (C.tax>0?'<div class="row" style="margin-top:6px"><span class="grow sub">Из них на руки</span><b class="num">'+rub(Math.round(C.net/100)*100)+'</b></div>':'')+
-      (A.n?'<div class="row"'+(C.tax>0?'':' style="margin-top:6px"')+'><span class="grow sub">Сейчас получаешь в среднем</span><b class="num">'+rub(Math.round(A.inc/100)*100)+'</b></div>'+
-        '<div class="row"><span class="grow sub">'+(diff>=0?'Запас':'Не хватает')+'</span><b class="num" style="color:'+(diff>=0?'var(--good)':'var(--bad)')+'">'+(diff>=0?'+':'')+rub(Math.abs(Math.round(diff/100)*100))+'</b></div>':'')+'</div>'};
-  // короткая плашка сверху остаётся видна при прокрутке
-  const top=()=>{const C=lifeCalc(P,A),diff=A.inc-C.net;return '<span class="grow">Нужно <b class="num">'+rub(Math.round(C.gross/100)*100)+'</b></span>'+(A.n?'<span style="color:'+(diff>=0?'var(--good)':'var(--bad)')+'">'+(diff>=0?'запас +':'не хватает ')+'<b class="num">'+fmt(Math.abs(Math.round(diff/100)*100))+'</b></span>':'')};
-  const draw=()=>{
-    $('panel').innerHTML='<div class="row"><b class="grow">🎯 Хочу жить так</b><button class="x" id="lf-close" aria-label="Закрыть">✕</button></div>'+
-      '<div class="sub" style="margin:-4px 0 4px">Впиши, сколько хочешь тратить. Серые цифры в полях — сколько тратишь сейчас (в среднем за '+(A.n||0)+' мес.); не трогаешь — так и считается.</div>'+
-      '<div id="lf-top" class="lfst">'+top()+'</div><div id="lf-res">'+res()+'</div>'+
-      '<h3 class="lfh">Каждый месяц</h3>'+
-      A.cats.map(x=>'<div class="lfrow"><span class="grow">'+esc(x.c.name)+'</span>'+inp('cat:'+x.c.id,P.cat[x.c.id],fmt(x.a))+'</div>').join('')+
-      '<h3 class="lfh">Цели и новое</h3>'+
-      (P.goals.length?'':'<div class="sub" style="font-size:13px">Например: ипотека — каждый месяц; отпуск — раз в год; машина 2 000 000 — цель через 3 года.</div>')+
-      P.goals.map((g,i)=>'<div class="lfg"><div class="lfrow"><input class="lfn" data-lk="g'+i+':name" value="'+esc(g.name||'')+'" placeholder="Название"><button class="x" data-lfdel="'+i+'" aria-label="Убрать">✕</button></div>'+
-        '<div class="lfrow"><select data-lk="g'+i+':k">'+Object.keys(LIFE_KIND).map(k=>'<option value="'+k+'"'+(g.k===k?' selected':'')+'>'+LIFE_KIND[k]+'</option>').join('')+'</select><span class="grow"></span>'+inp('g'+i+':sum',g.sum,'сумма',110)+'</div>'+
-        (g.k==='g'?'<div class="lfrow"><span class="grow sub">через, лет</span>'+inp('g'+i+':years',g.years,'3',60)+'<span class="sub">уже есть</span>'+inp('g'+i+':have',g.have,'0',100)+'</div>':'')+'</div>').join('')+
-      '<button class="btn" id="lf-add">+ Добавить цель или трату</button>'+
-      '<h3 class="lfh">Чтобы не обманываться</h3>'+
-      '<div class="lfrow"><span class="grow">Нерегулярное: ремонт, техника, подарки, врачи<br><span class="sub">сверху к тратам, %</span></span>'+inp('irr',P.irr,'10',64)+'</div>'+
-      '<div class="lfrow"><span class="grow">Откладывать на будущее<br><span class="sub">от дохода, %</span></span>'+inp('save',P.save,'10',64)+'</div>'+
-      '<div class="lfrow"><span class="grow">Подушка безопасности<br><span class="sub">месяцев жизни</span></span>'+inp('cush',P.cush,'3',64)+'</div>'+
-      '<div class="lfrow"><span class="grow sub">уже отложено на подушку</span>'+inp('cushHave',P.cushHave,'0',110)+'</div>'+
-      '<div class="lfrow"><span class="grow sub">собрать её за, лет</span>'+inp('cushYears',P.cushYears,'2',64)+'</div>'+
-      '<div class="lfrow"><span class="grow">Налог с дохода, %<br><span class="sub">0 — если считаешь «на руки»</span></span>'+inp('tax',P.tax,'0',64)+'</div>';
-    $('sheet').hidden=false;$('lf-close').onclick=closeSheet;
-    $('panel').querySelectorAll('[data-lk]').forEach(el=>{el.oninput=el.onchange=()=>{
-      const [a,b]=el.dataset.lk.split(':'),v=el.value;
-      if(a==='cat'){if(v.trim()==='')delete P.cat[b];else P.cat[b]=num(v)}
-      else if(a[0]==='g'&&b){const g=P.goals[+a.slice(1)];if(b==='name')g.name=v;else if(b==='k'){g.k=v;persist();draw();return}else g[b]=num(v)}
-      else P[a]=v.trim()===''?'':num(v);
-      persist();$('lf-res').innerHTML=res();$('lf-top').innerHTML=top()}});
-    $('panel').querySelectorAll('[data-lfdel]').forEach(b=>b.onclick=()=>{P.goals.splice(+b.dataset.lfdel,1);persist();draw()});
-    $('lf-add').onclick=()=>{P.goals.push({name:'',k:'g',sum:'',years:3,have:''});persist();draw();const f=$('panel').querySelectorAll('.lfn');if(f.length)f[f.length-1].focus()};
-  };
-  draw();
 }
 /* ---------- двоичный сумматор: 8 полных сумматоров цепочкой (перенос бежит от младшего бита к старшему) ---------- */
 let ADD={a:0,b:0,f:'a',op:'+'};
@@ -1839,7 +1705,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='136 от 04.12.2026';
+const APP_VER='137 от 08.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
