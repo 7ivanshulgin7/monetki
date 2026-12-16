@@ -431,6 +431,7 @@ details.arch .archbody{display:flex;flex-direction:column;gap:8px;padding-top:6p
 const KEY='monetki.v1';
 // Иконки: Phosphor Icons (duotone), лицензия MIT — phosphoricons.com
 const ICONS={
+  percent:'<path d="M56 200 200 56" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/><circle cx="76" cy="76" r="22" fill="none" stroke="#fff" stroke-width="16"/><circle cx="180" cy="180" r="22" fill="none" stroke="#fff" stroke-width="16"/>',
   wallet:'<path d="M224,80V192a8,8,0,0,1-8,8H56a16,16,0,0,1-16-16V56A16,16,0,0,0,56,72H216A8,8,0,0,1,224,80Z" opacity="0.2"/><path d="M216,64H56a8,8,0,0,1,0-16H192a8,8,0,0,0,0-16H56A24,24,0,0,0,32,56V184a24,24,0,0,0,24,24H216a16,16,0,0,0,16-16V80A16,16,0,0,0,216,64Zm0,128H56a8,8,0,0,1-8-8V78.63A23.84,23.84,0,0,0,56,80H216Zm-48-60a12,12,0,1,1,12,12A12,12,0,0,1,168,132Z"/>',
   card:'<path d="M232,96v96a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V96Z" opacity="0.2"/><path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,16V88H32V64Zm0,128H32V104H224v88Zm-16-24a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h32A8,8,0,0,1,208,168Zm-64,0a8,8,0,0,1-8,8H120a8,8,0,0,1,0-16h16A8,8,0,0,1,144,168Z"/>',
   bank:'<path d="M232,96H24L128,32Z" opacity="0.2"/><path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>',
@@ -761,11 +762,24 @@ function lossTarget(){const ex=S.items.filter(x=>x.g==='exp');
   for(const x of ex){const t=(x.subArch||[]).find(y=>/^убытк/i.test(y));if(t){subRestore(x,t);return {id:x.id,tag:t}}}
   const pr=ex.find(x=>x.name==='Прочее'&&!x.hidden)||ex.find(x=>!x.hidden)||ex[0];if(!pr)return null;
   pr.subs=(pr.subs||[]).concat('Убытки');return {id:pr.id,tag:'Убытки'}}
+const LOAN_TAGS={debt:'Долг',credit:'Кредит'};
 function fixIds(){if(!S||_checked.has(S))return;_checked.add(S);let n=0;
   // раньше без категории «Убытки» просадка уходила в минус дохода «Активы» — переносим в убытки
   {const bad=S.ops.filter(o=>o.reval&&o.tag==='просадка'&&(byId(o.to)||{}).g==='in');if(bad.length){const L=lossTarget();if(L){for(const o of bad){o.to=L.id;o.tag=L.tag}n++}}}
   if(typeof S.seq!=='number'||!(S.seq>0))S.seq=1;
   for(const list of [S.ops,S.regular||[]]){const seen=new Set();for(const x of list){if(!x.id||seen.has(x.id)){x.id=uid(list===S.ops?'o':'r');n++}seen.add(x.id)}}
+  if(!S.loanSourceV){
+    let source=S.items.find(it=>it.g==='in'&&tkey(it.name)==='займы');
+    if(!source){
+      source={id:uid('i'),g:'in',name:'Займы',icon:'percent'};
+      S.items.push(source);
+    }
+    source.loanSource=true;
+    source.icon='percent';
+    const subs=source.subs||[];
+    source.subs=subs.concat(Object.values(LOAN_TAGS).filter(tag=>!subs.some(x=>tkey(x)===tkey(tag))));
+    S.loanSourceV=1;n++;
+  }
   if(n){_idsFor=null;persist()}return n}
 const byId=id=>S.items.find(x=>x.id===id);
 // режим «глаз»: все суммы на экране заменяются точками — записывать траты при людях
@@ -825,17 +839,19 @@ function comparisonCaption(count){
 }
 function credit(r){
   if(!r.credit)return null;
-  const mr=(+r.rate||0)/1200,skip=new Set(r.debtSkip||[]);let rem=+r.debt||0,paid=0,int=0;
+  const receipts=r.loanBacked?S.ops.reduce((sum,o)=>sum+(o.loanReceipt===r.id?o.sum:0),0):0;
+  const total=(+r.debt||0)+receipts;
+  const mr=(+r.rate||0)/1200,skip=new Set(r.debtSkip||[]);let rem=total,paid=0,int=0;
   for(const o of S.ops){if(o.reg!==r.id||skip.has(o.id))continue;
     const i=o.pre?0:Math.round(rem*mr),body=Math.min(rem,Math.max(0,o.sum-i));rem-=body;paid+=body;int+=Math.min(i,o.sum)}
-  if(paymentKind(r)==='debt')return {rem:Math.max(0,Math.round(rem))};
+  if(paymentKind(r)==='debt'||!r.sum)return {rem:Math.max(0,Math.round(rem)),paid:Math.round(paid),int:Math.round(int),total};
   let n=0,x=rem,stuck=false;while(x>0.5&&n<600){const i=x*mr;if(r.sum<=i){stuck=true;break}x-=r.sum-i;n++}
   const t=today(),doneNow=regDone(r,ym(t));
-  return {rem:Math.max(0,Math.round(rem)),paid:Math.round(paid),int:Math.round(int),total:+r.debt||0,n,stuck,end:n?addMonth(ym(t),doneNow?n:n-1):null};
+  return {rem:Math.max(0,Math.round(rem)),paid:Math.round(paid),int:Math.round(int),total,n,stuck,end:n?addMonth(ym(t),doneNow?n:n-1):null};
 }
 function regActive(r,month){
   if(paymentKind(r)==='debt')return false;
-  if(r.credit)return credit(r).rem>0||regDone(r,month);
+  if(r.credit)return Boolean(r.sum)&&(credit(r).rem>0||regDone(r,month));
   return !r.until||month<=r.until;
 }
 
@@ -1191,6 +1207,12 @@ function openEntry(from,to,preset){
   E=Object.assign({from,to,amount:'',d:today(),tag:'',note:'',reg:null,pre:false},preset||{});
   renderEntry();$('sheet').hidden=false;
 }
+function loanKind(tag){return Object.keys(LOAN_TAGS).find(kind=>tkey(LOAN_TAGS[kind])===tkey(tag))}
+function loanOptions(selected,kind){
+  return S.regular.filter(r=>r.credit&&(!kind||paymentKind(r)===kind)&&(r.id===selected||credit(r).rem>0))
+    .map(r=>'<option value="'+esc(r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+' · '+rub(credit(r).rem)+'</option>').join('');
+}
+function isMiscExpense(item){return item&&item.g==='exp'&&tkey(item.name)==='прочее'}
 // простые пояснения типов трат для новичка
 const LAYER_HINT={obl:'Обязательно и почти не меняется: квартплата, связь, кредит',base:'Нужно для жизни, но сумму решаешь ты: еда, бензин, одежда',irr:'Можно было не тратить: кафе, такси, импульсные покупки',hob:'Для удовольствия: хобби, отпуск, подарки себе'};
 // калькулятор: «350+420+1200» — четыре похода в магазин одной записью
@@ -1219,6 +1241,9 @@ function catBox(c,tags,sel,lay,cur){const on=t=>(sel||'').toLowerCase()===t.toLo
     (E.newSub?'':'<div class="cbhint">Зажми «+» — переименовать, слить или убрать подкатегории</div>')+'</div>'}
 function renderEntry(){
   const a=byId(E.from),b=byId(E.to);
+  const receiptKind=a&&a.loanSource&&loanKind(E.tag);
+  const receipts=receiptKind?loanOptions(E.loanReceipt,receiptKind):'';
+  const repayments=a&&a.g==='acc'&&isMiscExpense(b)?loanOptions(E.repay):'';
   const opts=(g,sel)=>S.items.filter(x=>g.includes(x.g)&&(!x.hidden||x.id===sel)).map(x=>'<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(x.name)+'</option>').join('');
   const fromG=b&&b.g==='exp'?['acc']:['in','acc'],toG=a&&a.g==='in'?['acc']:['acc','exp'];
   // цветная кнопка = выпадающий список: под ней невидимый select на всю площадь
@@ -1248,11 +1273,14 @@ function renderEntry(){
      (E.newSub?'<div class="nsub"><div class="sub">Подкатегория уточняет, откуда пришли деньги в «'+esc(a.name)+'»</div><input id="ns-name" value="'+esc(E.nsName||'')+'" placeholder="Например: '+(a.name==='Активы'?'Дивиденды':'Премия')+'" maxlength="24" autocomplete="off">'+nsAskHtml(a)+'<div class="row" style="gap:8px"><button class="btn small" id="ns-cancel">Отмена</button><button class="btn small primary grow" id="ns-ok">Добавить</button></div></div>':''):'')+
    '<div class="row edate"><button class="chip" data-d="'+today()+'" aria-pressed="'+(E.d===today())+'">Сегодня</button><button class="chip" data-d="'+yd+'" aria-pressed="'+(E.d===yd)+'">Вчера</button><input id="e-date" type="date" value="'+E.d+'" max="'+today()+'" aria-label="Дата"></div>'+
    '<div class="keys calc">'+['1','2','3','⌫','4','5','6','+','7','8','9','−','00','0','×','='].map(k=>'<button data-k="'+k+'"'+(/[⌫+−×=]/.test(k)?' class="op"':'')+'>'+k+'</button>').join('')+'</div>'+
-   (a&&a.g==='in'&&b&&b.g==='acc'?'<label class="chk"><input type="checkbox" id="e-borrowed"'+(E.borrowed?' checked':'')+'> Заёмные деньги</label>':'')+
+   (receipts?'<label class="field">Займ<select id="e-loan-receipt"><option value="">Новая запись</option>'+receipts+'</select></label>':'')+
+   (repayments?'<label class="field">Погашение<select id="e-loan-repay"><option value="">Обычный расход</option>'+repayments+'</select></label>':'')+
    '<button class="btn primary" id="e-save">'+(E.edit?'Сохранить изменения':'Записать')+'</button>'+
    (E.edit?'<button class="btn danger" id="o-del">Удалить операцию</button><button class="btn" id="o-del-yes" hidden>Точно удалить</button>':'');
   {const fc=b&&b.g==='exp'?b:a;if(fc&&!E.edit){$('panel').insertAdjacentHTML('beforeend','<button class="hlink" id="e-hist">История '+(fc.g==='exp'?'категории':fc.g==='in'?'дохода':'счёта')+' «'+esc(fc.name)+'» ›</button>');$('e-hist').onclick=()=>showHist(fc.id)}}
   $('e-close').onclick=closeSheet;
+  if($('e-loan-receipt'))$('e-loan-receipt').onchange=keepFields;
+  if($('e-loan-repay'))$('e-loan-repay').onchange=keepFields;
   if($('e-reval')){const ra=E.pivot?byId(E.pivot):a;$('e-reval').onclick=()=>ra.reval?openReval(ra.id):openCheck(ra.id)}
   if($('e-src')){const pv=E.pivot;
     $('e-src').onchange=e=>{const v=e.target.value;if(!v||v===pv)return;E.from=v;E.to=pv;E.tag='';renderEntry()};
@@ -1292,27 +1320,54 @@ function renderEntry(){
       persist();E.tag=n;E.newSub=false;renderEntry();toast('Добавлена подкатегория «'+n+'»')};
     $('ns-ok').onclick=ok;$('ns-name').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok()}}}
   $('panel').querySelectorAll('[data-d]').forEach(c=>c.onclick=()=>{keepFields();E.d=c.dataset.d;renderEntry()});
-  if($('e-borrowed'))$('e-borrowed').onchange=e=>{E.borrowed=e.target.checked};
   $('e-save').onclick=saveEntry;
   if(E.edit){const id=E.edit;$('o-del').onclick=()=>{$('o-del').hidden=true;$('o-del-yes').hidden=false};
     $('o-del-yes').onclick=()=>{S.ops=S.ops.filter(x=>x.id!==id);persist();closeSheet();toast('Удалено');render()}}
 }
-function keepFields(){if($('e-tag'))E.tag=$('e-tag').value.trim();if($('e-note'))E.note=$('e-note').value.trim();if($('e-date')&&$('e-date').value)E.d=$('e-date').value}
+function keepFields(){
+  if($('e-tag'))E.tag=$('e-tag').value.trim();
+  if($('e-note'))E.note=$('e-note').value.trim();
+  if($('e-date')&&$('e-date').value)E.d=$('e-date').value;
+  if($('e-loan-receipt'))E.loanReceipt=$('e-loan-receipt').value;
+  if($('e-loan-repay'))E.repay=$('e-loan-repay').value;
+}
 function saveEntry(){
   keepFields();const n=calcVal(E.amount);if(n<0){toast('Получилось меньше нуля');return}
   if(!E.from||!E.to){toast('Выбери, откуда и куда');return}
-  if(!canMove(byId(E.from),byId(E.to))){toast('Так перевести нельзя');return}
+  const from=byId(E.from),to=byId(E.to);
+  if(!canMove(from,to)){toast('Так перевести нельзя');return}
   if(!n){toast('Введи сумму');return}
   // правка существующей операции: меняем поля на месте, служебные отметки (регулярный платёж, переоценка) сохраняются
   const old=E.edit&&S.ops.find(x=>x.id===E.edit);
-  const op=old||{id:uid('o')};Object.assign(op,{d:E.d,from:E.from,to:E.to,sum:n});
+  const kind=from.loanSource?loanKind(E.tag):null;
+  if(from.loanSource&&!kind){toast('Выбери «Долг» или «Кредит»');return}
+  const repayment=isMiscExpense(to)&&E.repay&&S.regular.find(r=>r.id===E.repay&&r.credit);
+  if(repayment&&paymentKind(repayment)==='debt'){
+    const previous=old&&old.reg===repayment.id&&!((repayment.debtSkip||[]).includes(old.id))?old.sum:0;
+    if(n>credit(repayment).rem+previous){toast('Сумма больше остатка долга');return}
+  }
+  const beforeOps=S.ops,beforeRegular=S.regular;
+  const op=old?{...old}:{id:uid('o')};Object.assign(op,{d:E.d,from:E.from,to:E.to,sum:n});
   if(E.tag)op.tag=E.tag;else delete op.tag;if(E.note)op.note=E.note;else delete op.note;if(E.reg)op.reg=E.reg;if(E.pre)op.pre=true;
-  if(E.borrowed&&byId(E.from).g==='in'&&byId(E.to).g==='acc')op.borrowed=true;
+  if(kind){
+    let loan=S.regular.find(r=>r.id===E.loanReceipt&&r.credit&&paymentKind(r)===kind);
+    if(!loan){
+      loan={id:uid('r'),name:E.note||LOAN_TAGS[kind]+' · '+E.d.slice(8)+'.'+E.d.slice(5,7),kind,credit:true,loanBacked:true,debt:0};
+      S.regular=[...S.regular,loan];
+    }
+    op.loanReceipt=loan.id;
+  }else delete op.loanReceipt;
+  if(kind||(E.borrowed&&old&&!old.loanReceipt&&from.g==='in'&&to.g==='acc'))op.borrowed=true;
   else delete op.borrowed;
+  if(repayment){op.reg=repayment.id;op.loanRepay=true}
+  else if(old&&old.loanRepay){delete op.reg;delete op.pre;delete op.loanRepay}
   // если считал на калькуляторе — запоминаем само выражение, его видно в истории
   {const ex=String(E.amount||'').replace(/[+−×]+$/,'');if(/\d[+−×]\d/.test(ex))op.calc=ex;else delete op.calc}
   const msg=byId(E.from).name+' → '+byId(E.to).name+': '+rub(n);
-  if(!old)S.ops.push(op);S.ops.sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);persist();closeSheet();
+  S.ops=old?beforeOps.map(item=>item.id===op.id?op:item):[...beforeOps,op];
+  S.ops.sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);
+  if(!persist()){S.ops=beforeOps;S.regular=beforeRegular;return}
+  closeSheet();
   const st=!old&&op.d>=ydate()?streak():0;
   toast((old?'Изменено: ':'')+msg+(st>1?' · 🔥 '+st+' дн. подряд':''));render();
 }
@@ -1406,7 +1461,7 @@ function renderHist(){
       h+='<div class="day"><span>'+(+o.d.slice(8))+' '+MON[+o.d.slice(5,7)-1]+'</span>'+(ds?'<span class="dsum">'+(day===today()?'траты за сегодня':'траты за день')+' <b class="num">'+(ds>0?'−':'+')+rub(Math.abs(ds))+'</b></span>':'')+'</div>'}
     const a=byId(o.from)||{name:'?',g:'acc'},b=byId(o.to)||{name:'?',g:'exp'};
     const sign=b.g==='exp'?'−':a.g==='in'?'+':'';
-    h+='<div class="swr"><div class="swa"><button class="se" data-se="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>'+'Править</button><button class="sd" data-sd="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'+'Удалить</button></div><button class="op" data-op="'+o.id+'"><span class="duo"><span class="dot" style="background:'+colorVar[a.g]+'">'+svg(ICONS[a.icon]||ICONS.star,17)+'</span><span class="dot" style="background:'+colorVar[b.g]+'">'+svg(ICONS[b.icon]||ICONS.star,17)+'</span></span><span class="grow"><span class="t">'+esc(b.g==='exp'?b.name:a.name+' → '+b.name)+'</span><br><span class="sub">'+esc([b.g==='exp'?a.name:'',o.borrowed?'Заёмные':'',o.tag,o.note].filter(Boolean).join(' · '))+'</span></span><span class="a num" style="color:'+(sign==='+'?'var(--good)':'var(--fg)')+'">'+sign+rub(o.sum)+(o.calc?'<small class="calc">'+esc(o.calc.replace(/([+−×])/g,' $1 '))+'</small>':'')+'</span></button></div>';
+    h+='<div class="swr"><div class="swa"><button class="se" data-se="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>'+'Править</button><button class="sd" data-sd="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'+'Удалить</button></div><button class="op" data-op="'+o.id+'"><span class="duo"><span class="dot" style="background:'+colorVar[a.g]+'">'+svg(ICONS[a.icon]||ICONS.star,17)+'</span><span class="dot" style="background:'+colorVar[b.g]+'">'+svg(ICONS[b.icon]||ICONS.star,17)+'</span></span><span class="grow"><span class="t">'+esc(b.g==='exp'?b.name:a.name+' → '+b.name)+'</span><br><span class="sub">'+esc([b.g==='exp'?a.name:'',o.borrowed?'Заёмные':'',o.loanRepay?'Погашение':'',o.tag,o.note].filter(Boolean).join(' · '))+'</span></span><span class="a num" style="color:'+(sign==='+'?'var(--good)':'var(--fg)')+'">'+sign+rub(o.sum)+(o.calc?'<small class="calc">'+esc(o.calc.replace(/([+−×])/g,' $1 '))+'</small>':'')+'</span></button></div>';
   }
   $('hist').innerHTML=h;
   if($('h-prev')){$('h-prev').onclick=()=>{month=addMonth(month,-1);render()};$('h-next').onclick=()=>{month=addMonth(month,1);render()}}
@@ -1428,7 +1483,8 @@ function renderHist(){
 function openOp(id){
   // нажатие на операцию в истории — сразу редактор: счёт, категория, сумма, дата, метка, заметка; там же удаление
   const o=S.ops.find(x=>x.id===id);if(!o)return;
-  openEntry(o.from,o.to,{edit:id,amount:o.calc&&calcVal(o.calc)===o.sum?o.calc:String(o.sum),d:o.d,tag:o.tag||'',note:o.note||'',reg:o.reg||null,pre:!!o.pre,borrowed:!!o.borrowed});
+  openEntry(o.from,o.to,{edit:id,amount:o.calc&&calcVal(o.calc)===o.sum?o.calc:String(o.sum),d:o.d,tag:o.tag||'',note:o.note||'',reg:o.reg||null,pre:!!o.pre,
+    borrowed:!!o.borrowed,loanReceipt:o.loanReceipt,repay:o.loanRepay?o.reg:''});
 }
 
 /* ---------- платежи ---------- */
@@ -1476,9 +1532,13 @@ function renderPlan(){
     const archived=kind==='credit'?rows.filter(r=>credit(r).rem===0):[];
     const hiddenIds=new Set(archived.map(r=>r.id));
     const visible=rows.filter(r=>!hiddenIds.has(r.id));
-    const body=kind==='debt'?visible.map(r=>'<div class="row"><button class="pinfo grow" data-edit="'+r.id+
-      '"><b>'+esc(r.name)+'</b></button><b class="num">'+rub(credit(r).rem)+'</b></div>').join(''):
-      visible.map(r=>paymentRow(r,month,day)).join('');
+    const body=visible.map(r=>{
+      if(recurring||(kind==='credit'&&r.sum))return paymentRow(r,month,day);
+      const {rem}=credit(r);
+      return '<div class="row"><button class="pinfo grow" data-edit="'+r.id+
+        '"><b>'+esc(r.name)+'</b></button><b class="num">'+rub(rem)+'</b>'+
+        (rem?'<button class="btn small" data-repay="'+r.id+'">Погасить</button>':'')+'</div>';
+    }).join('');
     const archive=archived.length?'<details class="arch"><summary>Архив кредитов · '+archived.length+'</summary>'+
       '<div class="archbody">'+archived.map(r=>'<button class="pinfo" data-edit="'+r.id+'"><b>'+esc(r.name)+'</b></button>').join('')+'</div></details>':'';
     return '<details class="card pay-section" data-payment-group="'+kind+'"'+(open?' open':'')+'><summary><h2 class="grow">'+group.title+'</h2>'+
@@ -1487,14 +1547,25 @@ function renderPlan(){
       '<div class="secbody">'+body+archive+
       '<button class="btn small" data-reg-add="'+kind+'">'+group.add+'</button></div></details>';
   });
+  const counts=[
+    ['Подписки',active.filter(r=>paymentKind(r)==='subscription').length],
+    ['Кредиты',S.regular.filter(r=>paymentKind(r)==='credit'&&credit(r).rem>0).length],
+    ['Долги',S.regular.filter(r=>paymentKind(r)==='debt'&&credit(r).rem>0).length]
+  ];
   plan.innerHTML='<div class="shead"><h1>Платежи</h1><span class="sub">'+monthLabel(month)+'</span></div>'+sections.join('')+
-    '<div class="card"><div class="row"><span class="grow sub">Осталось в этом месяце</span><b class="num">'+rub(left)+'</b></div>'+
+    '<div class="card"><h2>Сводка</h2><div class="row sub">'+counts.map(([label,count])=>'<span class="grow">'+label+' <b class="num">'+count+'</b></span>').join('')+'</div>'+
+    '<div class="row"><span class="grow sub">Осталось в этом месяце</span><b class="num">'+rub(left)+'</b></div>'+
     '<div class="row"><span class="grow sub">Всего за месяц</span><b class="num">'+rub(scheduled)+'</b></div></div>';
   plan.querySelectorAll('[data-payment-group]').forEach(section=>section.addEventListener('toggle',()=>{
     if(section.isConnected)paymentOpen.set(section.dataset.paymentGroup,section.open);
   }));
   plan.querySelectorAll('[data-reg-add]').forEach(b=>b.onclick=()=>openReg(null,b.dataset.regAdd));
   plan.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openReg(b.dataset.edit));
+  plan.querySelectorAll('[data-repay]').forEach(button=>button.onclick=()=>{
+    const category=S.items.find(isMiscExpense),from=defAcc();
+    if(!category||!from){toast('Для погашения нужны счёт и категория «Прочее»');return}
+    openEntry(from,category.id,{repay:button.dataset.repay});
+  });
   plan.querySelectorAll('[data-pay],[data-pre]').forEach(b=>b.onclick=()=>{
     const r=S.regular.find(x=>x.id===(b.dataset.pay||b.dataset.pre));
     const pre=Boolean(b.dataset.pre);
@@ -1554,6 +1625,7 @@ function openReg(id,initialKind='subscription'){
       updated.credit=true;
       if(!balance||balance.rem!==debt||(+r.rate||0)!==rate){
         updated.debt=debt;
+        delete updated.loanBacked;
         updated.debtSkip=id?S.ops.filter(o=>o.reg===id).map(o=>o.id):[];
       }
       if(rate)updated.rate=rate;else delete updated.rate;
@@ -1589,6 +1661,7 @@ function openDebt(r,id){
     if(paymentKind(r)==='debt'&&previous===amount){
       updated.debt=r.debt;
       updated.debtSkip=r.debtSkip||[];
+      if(r.loanBacked)updated.loanBacked=true;
     }else if(id)updated.debtSkip=S.ops.filter(o=>o.reg===id).map(o=>o.id);
     const before=S.regular;
     S.regular=id?before.map(item=>item.id===id?updated:item):[...before,updated];
@@ -1862,7 +1935,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='142 от 16.12.2026';
+const APP_VER='143 от 16.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
