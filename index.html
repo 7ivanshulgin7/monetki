@@ -828,15 +828,15 @@ function credit(r){
   const mr=(+r.rate||0)/1200,skip=new Set(r.debtSkip||[]);let rem=+r.debt||0,paid=0,int=0;
   for(const o of S.ops){if(o.reg!==r.id||skip.has(o.id))continue;
     const i=o.pre?0:Math.round(rem*mr),body=Math.min(rem,Math.max(0,o.sum-i));rem-=body;paid+=body;int+=Math.min(i,o.sum)}
+  if(paymentKind(r)==='debt')return {rem:Math.max(0,Math.round(rem))};
   let n=0,x=rem,stuck=false;while(x>0.5&&n<600){const i=x*mr;if(r.sum<=i){stuck=true;break}x-=r.sum-i;n++}
   const t=today(),doneNow=regDone(r,ym(t));
   return {rem:Math.max(0,Math.round(rem)),paid:Math.round(paid),int:Math.round(int),total:+r.debt||0,n,stuck,end:n?addMonth(ym(t),doneNow?n:n-1):null};
 }
-function regActive(r,month){if(r.credit)return credit(r).rem>0||regDone(r,month);return !r.until||month<=r.until}
-function regAmount(r,month){
-  if(paymentKind(r)!=='debt')return r.sum;
-  const recorded=regRecord(r,month);
-  return recorded?recorded.sum:Math.min(r.sum,credit(r).rem);
+function regActive(r,month){
+  if(paymentKind(r)==='debt')return false;
+  if(r.credit)return credit(r).rem>0||regDone(r,month);
+  return !r.until||month<=r.until;
 }
 
 /* ---------- состояние UI ---------- */
@@ -875,17 +875,17 @@ function monthFacts(m){
   const fullUsual=prev.length?prev.reduce((s,x)=>s+monthSpend(x),0)/prev.length:0;
   const exp={};for(const c of S.items)if(c.g==='exp')exp[c.id]=c;
   const dim=new Date(+m.slice(0,4),+m.slice(5),0).getDate(),left=dim-day+1,tips=[];
-  const unpaid=isCur?S.regular.filter(r=>regActive(r,m)&&!regDone(r,m)):[],due=unpaid.reduce((a,r)=>a+regAmount(r,m),0);
+  const unpaid=isCur?S.regular.filter(r=>regActive(r,m)&&!regDone(r,m)):[],due=unpaid.reduce((a,r)=>a+r.sum,0);
   // по важности: забытый платёж → сколько можно в день → платёж на днях → что выросло → прогноз → сегодня → серия
   const late=unpaid.filter(r=>r.day<day).sort((a,b)=>a.day-b.day)[0];
-  if(late)tips.push(['pay','Не отмечен платёж: '+esc(late.name)+' <b class="num">'+rub(regAmount(late,m))+'</b>','var(--bad)']);
+  if(late)tips.push(['pay','Не отмечен платёж: '+esc(late.name)+' <b class="num">'+rub(late.sum)+'</b>','var(--bad)']);
   // простой вердикт месяца: тратишь больше обычного / есть что отложить / траты обогнали доходы
   if(isCur){const free=inc-now-due,over=usual?throughToday/usual-1:0;
     if(over>.1)tips.push(['day','Тратишь больше обычного — на <b class="num">'+Math.round(over*100)+'%</b>','var(--bad)']);
     else if(inc>0&&free<=0)tips.push(['day','Траты уже больше доходов месяца','var(--bad)']);
     else if(inc>0&&free>=1000)tips.push(['day','Молодец! Есть что отложить: <b class="num">'+rub(Math.floor(free/100)*100)+'</b>','var(--good)'])}
   const soon=unpaid.filter(r=>r.day>=day&&r.day-day<=3).sort((a,b)=>a.day-b.day)[0];
-  if(soon)tips.push(['pay',(soon.day===day?'Сегодня':soon.day-day===1?'Завтра':soon.day+'-го')+' — '+esc(soon.name)+' <b class="num">'+rub(regAmount(soon,m))+'</b>']);
+  if(soon)tips.push(['pay',(soon.day===day?'Сегодня':soon.day-day===1?'Завтра':soon.day+'-го')+' — '+esc(soon.name)+' <b class="num">'+rub(soon.sum)+'</b>']);
   if(prev.length){
     const g=Object.values(exp).map(c=>({c,d:catSpend(c.id,m,day)-prev.reduce((a,x)=>a+catSpend(c.id,x,day),0)/prev.length})).filter(x=>x.d>Math.max(1000,throughToday*.05)).sort((a,b)=>b.d-a.d)[0];
     if(g)tips.push(['up',esc(g.c.name)+' — больше обычного на <b class="num">'+rub(Math.round(g.d/100)*100)+'</b>','var(--l-irr)','dyn:'+g.c.id])}
@@ -1031,7 +1031,7 @@ function renderCoins(){
   $('priv').innerHTML=PRIV?EYE_OFF:EYE_ON;$('priv').setAttribute('aria-label',PRIV?'Показать суммы':'Скрыть суммы');$('priv').classList.toggle('on',PRIV);
   $('t-inc').textContent=rub(monthIncome(cm));
   $('t-exp').textContent=rub(monthSpend(cm));
-  $('t-plan').textContent=rub(S.regular.filter(r=>regActive(r,cm)&&!regDone(r,cm)).reduce((s,r)=>s+regAmount(r,cm),0));
+  $('t-plan').textContent=rub(S.regular.filter(r=>regActive(r,cm)&&!regDone(r,cm)).reduce((s,r)=>s+r.sum,0));
   renderMsum(cm);
   $('guide-cta').hidden=guideSeen();
 }
@@ -1443,7 +1443,7 @@ function paymentRow(r,month,day){
   const row='<div class="pay"><div class="pday num">'+r.day+'</div>'+
     '<button class="pinfo" data-edit="'+r.id+'" aria-label="Изменить '+esc(r.name)+'"><b>'+esc(r.name)+'</b>'+
     '<span class="sub" style="color:'+(late?'var(--warn)':done?'var(--good)':'var(--muted)')+'">'+state+until+'</span></button>'+
-    '<div class="pright"><b class="num">'+rub(regAmount(r,month))+'</b>'+
+    '<div class="pright"><b class="num">'+rub(r.sum)+'</b>'+
     (active&&!done?'<button class="btn small primary" data-pay="'+r.id+'">Записать</button>':'')+'</div></div>';
   if(!balance)return row;
   const progress=balance.total?Math.min(1,balance.paid/balance.total):0;
@@ -1462,17 +1462,25 @@ function renderPlan(){
   if(!S){plan.innerHTML='<h1>Платежи</h1><div class="empty">Сначала загрузи историю или начни с нуля на экране «Монетки».</div>';return}
   const date=today(),month=ym(date),day=+date.slice(8);
   const active=S.regular.filter(r=>regActive(r,month));
-  const scheduled=active.reduce((sum,r)=>sum+regAmount(r,month),0);
-  const left=active.filter(r=>!regDone(r,month)).reduce((sum,r)=>sum+regAmount(r,month),0);
+  const scheduled=active.reduce((sum,r)=>sum+r.sum,0);
+  const left=active.filter(r=>!regDone(r,month)).reduce((sum,r)=>sum+r.sum,0);
   const sections=Object.entries(PAYMENT_GROUPS).map(([kind,group])=>{
     const recurring=kind==='subscription';
     const rows=(recurring?active:S.regular).filter(r=>paymentKind(r)===kind).sort((a,b)=>a.day-b.day);
-    const total=rows.reduce((sum,r)=>sum+(recurring?regAmount(r,month):credit(r).rem),0);
+    const total=rows.reduce((sum,r)=>sum+(recurring?r.sum:credit(r).rem),0);
     const open=paymentOpen.get(kind)??(recurring&&rows.length<=2);
+    const archived=kind==='credit'?rows.filter(r=>credit(r).rem===0):[];
+    const hiddenIds=new Set(archived.map(r=>r.id));
+    const visible=rows.filter(r=>!hiddenIds.has(r.id));
+    const body=kind==='debt'?visible.map(r=>'<div class="row"><button class="pinfo grow" data-edit="'+r.id+
+      '"><b>'+esc(r.name)+'</b></button><b class="num">'+rub(credit(r).rem)+'</b></div>').join(''):
+      visible.map(r=>paymentRow(r,month,day)).join('');
+    const archive=archived.length?'<details class="arch"><summary>Архив кредитов · '+archived.length+'</summary>'+
+      '<div class="archbody">'+archived.map(r=>'<button class="pinfo" data-edit="'+r.id+'"><b>'+esc(r.name)+'</b></button>').join('')+'</div></details>':'';
     return '<details class="card pay-section" data-payment-group="'+kind+'"'+(open?' open':'')+'><summary><h2 class="grow">'+group.title+'</h2>'+
       '<span class="pright"><span class="sub">'+(recurring?'За месяц':'Остаток')+'</span><b class="num">'+rub(total)+'</b></span>'+
       '<svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>'+
-      '<div class="secbody">'+rows.map(r=>paymentRow(r,month,day)).join('')+
+      '<div class="secbody">'+body+archive+
       '<button class="btn small" data-reg-add="'+kind+'">'+group.add+'</button></div></details>';
   });
   plan.innerHTML='<div class="shead"><h1>Платежи</h1><span class="sub">'+monthLabel(month)+'</span></div>'+sections.join('')+
@@ -1486,13 +1494,14 @@ function renderPlan(){
   plan.querySelectorAll('[data-pay],[data-pre]').forEach(b=>b.onclick=()=>{
     const r=S.regular.find(x=>x.id===(b.dataset.pay||b.dataset.pre));
     const pre=Boolean(b.dataset.pre);
-    openEntry(r.from,r.to,{amount:pre?'':String(regAmount(r,month)),tag:r.tag||'',reg:r.id,pre,note:pre?'досрочно':''});
+    openEntry(r.from,r.to,{amount:pre?'':String(r.sum),tag:r.tag||'',reg:r.id,pre,note:pre?'досрочно':''});
   });
 }
 
 function openReg(id,initialKind='subscription'){
   const r=id?S.regular.find(x=>x.id===id):{name:'',sum:'',day:1,from:defAcc(),to:'',tag:'',until:''};
   const kind=id?paymentKind(r):initialKind;
+  if(kind==='debt'){openDebt(r,id);return}
   const balance=credit(r);
   const opts=(g,sel)=>S.items.filter(x=>x.g===g&&(!x.hidden||x.id===sel))
     .map(x=>'<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(x.name)+'</option>').join('');
@@ -1517,7 +1526,10 @@ function openReg(id,initialKind='subscription'){
     $('r-until-field').hidden=selected!=='subscription';
     $('r-rate-field').hidden=selected!=='credit';
   };
-  $('r-kind').onchange=showFields;
+  $('r-kind').onchange=()=>{
+    if($('r-kind').value==='debt'){openDebt({...r,name:$('r-name').value.trim()},id);return}
+    showFields();
+  };
   showFields();
   const number=id=>Number($(id).value.replace(/\s/g,'').replace(',','.'));
   $('r-save').onclick=()=>{
@@ -1547,6 +1559,37 @@ function openReg(id,initialKind='subscription'){
     else S.regular=[...before,{...updated,id:uid('r')}];
     if(!persist()){S.regular=before;return}
     paymentOpen.set(kind,true);
+    closeSheet();render();
+  };
+  if(id)$('r-del').onclick=()=>{S.regular=S.regular.filter(x=>x.id!==id);persist();closeSheet();render()};
+}
+
+function openDebt(r,id){
+  const balance=r.credit?credit(r):null;
+  const previous=balance?balance.rem:null;
+  $('panel').innerHTML='<div class="row"><b class="grow">'+(id?'Долг':'Новый долг')+'</b>'+
+    '<button class="x" id="r-close" aria-label="Закрыть">✕</button></div>'+
+    '<label class="field">Название<input id="r-name" value="'+esc(r.name)+'" placeholder="Кому должен"></label>'+
+    '<label class="field">Осталось вернуть<input id="r-debt" inputmode="numeric" value="'+(previous??'')+'"></label>'+
+    '<button class="btn primary" id="r-save">Сохранить</button>'+
+    (id?'<button class="btn danger" id="r-del">Удалить долг</button>':'');
+  $('sheet').hidden=false;
+  $('r-close').onclick=closeSheet;
+  $('r-save').onclick=()=>{
+    const name=$('r-name').value.trim(),input=$('r-debt').value.trim();
+    const amount=Math.round(Number(input.replace(/\s/g,'').replace(',','.')));
+    if(!name||!input||!Number.isFinite(amount)||amount<0||(!id&&amount===0)){
+      toast('Укажи название и остаток');return;
+    }
+    const updated={id:id||uid('r'),name,kind:'debt',credit:true,debt:amount};
+    if(paymentKind(r)==='debt'&&previous===amount){
+      updated.debt=r.debt;
+      updated.debtSkip=r.debtSkip||[];
+    }else if(id)updated.debtSkip=S.ops.filter(o=>o.reg===id).map(o=>o.id);
+    const before=S.regular;
+    S.regular=id?before.map(item=>item.id===id?updated:item):[...before,updated];
+    if(!persist()){S.regular=before;return}
+    paymentOpen.set('debt',true);
     closeSheet();render();
   };
   if(id)$('r-del').onclick=()=>{S.regular=S.regular.filter(x=>x.id!==id);persist();closeSheet();render()};
@@ -1815,7 +1858,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='140 от 16.12.2026';
+const APP_VER='141 от 16.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
