@@ -330,6 +330,9 @@ details.arch .archbody{display:flex;flex-direction:column;gap:8px;padding-top:6p
 .pinfo .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pright{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .cred{padding:8px 0;border-top:1px solid var(--line)}.cred .track{margin:6px 0}.cred .row{gap:8px}
+#plan{gap:10px}
+.pay-section.card{padding:12px 14px}
+.pay-section summary .pright{gap:2px;white-space:nowrap}
 .chk{display:flex;align-items:center;gap:8px;font-size:15px;margin:4px 0 10px}.chk input{width:20px;height:20px}
 .pright .btn.small{min-height:34px;padding:4px 12px}
 .notice{background:var(--accent-soft);border-radius:14px;padding:14px;font-size:14px;display:flex;flex-direction:column;gap:10px}
@@ -812,7 +815,9 @@ function spendingComparison(month,day){
   return {prev,now,throughToday,usual};
 }
 function monthIncome(month){let s=0;const inc=new Set(S.items.filter(x=>x.g==='in').map(x=>x.id));for(const o of S.ops){if(ym(o.d)!==month)continue;if(inc.has(o.from))s+=o.sum;if(inc.has(o.to))s-=o.sum}return s}
-function regDone(r,month){return S.ops.some(o=>o.reg===r.id&&!o.pre&&ym(o.d)===month)}
+function regRecord(r,month){return S.ops.find(o=>o.reg===r.id&&!o.pre&&ym(o.d)===month)}
+function regDone(r,month){return Boolean(regRecord(r,month))}
+function paymentKind(r){if(!r.credit)return 'subscription';return r.kind==='debt'?'debt':'credit'}
 // кредит: остаток долга считается из платежей после того, как его ввели; со ставкой — часть платежа уходит на проценты
 const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<10||h>=20)?b:c};
 function comparisonCaption(count){
@@ -828,6 +833,11 @@ function credit(r){
   return {rem:Math.max(0,Math.round(rem)),paid:Math.round(paid),int:Math.round(int),total:+r.debt||0,n,stuck,end:n?addMonth(ym(t),doneNow?n:n-1):null};
 }
 function regActive(r,month){if(r.credit)return credit(r).rem>0||regDone(r,month);return !r.until||month<=r.until}
+function regAmount(r,month){
+  if(paymentKind(r)!=='debt')return r.sum;
+  const recorded=regRecord(r,month);
+  return recorded?recorded.sum:Math.min(r.sum,credit(r).rem);
+}
 
 /* ---------- состояние UI ---------- */
 let tab='coins', month=ym(today()), showIn=false, statMonth=ym(today());
@@ -865,17 +875,17 @@ function monthFacts(m){
   const fullUsual=prev.length?prev.reduce((s,x)=>s+monthSpend(x),0)/prev.length:0;
   const exp={};for(const c of S.items)if(c.g==='exp')exp[c.id]=c;
   const dim=new Date(+m.slice(0,4),+m.slice(5),0).getDate(),left=dim-day+1,tips=[];
-  const unpaid=isCur?S.regular.filter(r=>regActive(r,m)&&!regDone(r,m)):[],due=unpaid.reduce((a,r)=>a+r.sum,0);
+  const unpaid=isCur?S.regular.filter(r=>regActive(r,m)&&!regDone(r,m)):[],due=unpaid.reduce((a,r)=>a+regAmount(r,m),0);
   // по важности: забытый платёж → сколько можно в день → платёж на днях → что выросло → прогноз → сегодня → серия
   const late=unpaid.filter(r=>r.day<day).sort((a,b)=>a.day-b.day)[0];
-  if(late)tips.push(['pay','Не отмечен платёж: '+esc(late.name)+' <b class="num">'+rub(late.sum)+'</b>','var(--bad)']);
+  if(late)tips.push(['pay','Не отмечен платёж: '+esc(late.name)+' <b class="num">'+rub(regAmount(late,m))+'</b>','var(--bad)']);
   // простой вердикт месяца: тратишь больше обычного / есть что отложить / траты обогнали доходы
   if(isCur){const free=inc-now-due,over=usual?throughToday/usual-1:0;
     if(over>.1)tips.push(['day','Тратишь больше обычного — на <b class="num">'+Math.round(over*100)+'%</b>','var(--bad)']);
     else if(inc>0&&free<=0)tips.push(['day','Траты уже больше доходов месяца','var(--bad)']);
     else if(inc>0&&free>=1000)tips.push(['day','Молодец! Есть что отложить: <b class="num">'+rub(Math.floor(free/100)*100)+'</b>','var(--good)'])}
   const soon=unpaid.filter(r=>r.day>=day&&r.day-day<=3).sort((a,b)=>a.day-b.day)[0];
-  if(soon)tips.push(['pay',(soon.day===day?'Сегодня':soon.day-day===1?'Завтра':soon.day+'-го')+' — '+esc(soon.name)+' <b class="num">'+rub(soon.sum)+'</b>']);
+  if(soon)tips.push(['pay',(soon.day===day?'Сегодня':soon.day-day===1?'Завтра':soon.day+'-го')+' — '+esc(soon.name)+' <b class="num">'+rub(regAmount(soon,m))+'</b>']);
   if(prev.length){
     const g=Object.values(exp).map(c=>({c,d:catSpend(c.id,m,day)-prev.reduce((a,x)=>a+catSpend(c.id,x,day),0)/prev.length})).filter(x=>x.d>Math.max(1000,throughToday*.05)).sort((a,b)=>b.d-a.d)[0];
     if(g)tips.push(['up',esc(g.c.name)+' — больше обычного на <b class="num">'+rub(Math.round(g.d/100)*100)+'</b>','var(--l-irr)','dyn:'+g.c.id])}
@@ -1021,7 +1031,7 @@ function renderCoins(){
   $('priv').innerHTML=PRIV?EYE_OFF:EYE_ON;$('priv').setAttribute('aria-label',PRIV?'Показать суммы':'Скрыть суммы');$('priv').classList.toggle('on',PRIV);
   $('t-inc').textContent=rub(monthIncome(cm));
   $('t-exp').textContent=rub(monthSpend(cm));
-  $('t-plan').textContent=rub(S.regular.filter(r=>regActive(r,cm)&&!regDone(r,cm)).reduce((s,r)=>s+r.sum,0));
+  $('t-plan').textContent=rub(S.regular.filter(r=>regActive(r,cm)&&!regDone(r,cm)).reduce((s,r)=>s+regAmount(r,cm),0));
   renderMsum(cm);
   $('guide-cta').hidden=guideSeen();
 }
@@ -1418,62 +1428,126 @@ function openOp(id){
 }
 
 /* ---------- платежи ---------- */
-function renderPlan(){
-  let h='<h1>Платежи</h1>';
-  if(!S){$('plan').innerHTML=h+'<div class="empty">Сначала загрузи историю или начни с нуля на экране «Монетки».</div>';return}
-  const m=ym(today()),day=+today().slice(8);
-  const act=S.regular.filter(r=>regActive(r,m)).sort((a,b)=>a.day-b.day);
-  h+='<div class="card"><h2>'+monthLabel(m)+'</h2>';
-  if(!act.length)h+='<div class="empty">Регулярных платежей нет. Добавь кредит, подписки, связь — приложение напомнит в нужный день.</div>';
-  for(const r of act){
-    const done=regDone(r,m),late=!done&&day>r.day;
-    // строка платежа: день | название и статус (нажатие — изменить) | сумма и «Записать»
-    h+='<div class="pay"><div class="pday num">'+r.day+'</div>'+
-      '<button class="pinfo" data-edit="'+r.id+'" aria-label="Изменить '+esc(r.name)+'"><b>'+esc(r.name)+'</b><span class="sub" style="color:'+(late?'var(--warn)':done?'var(--good)':'var(--muted)')+'">'+(done?'записано':late?'день прошёл':'ожидается')+(r.credit?' · долг '+rub(credit(r).rem):r.until?' · до '+MON_S[+r.until.slice(5)-1].toLowerCase()+' '+r.until.slice(2,4):'')+'</span></button>'+
-      '<div class="pright"><b class="num">'+rub(r.sum)+'</b>'+(done?'<span class="sub" style="color:var(--good)">✓</span>':'<button class="btn small primary" data-pay="'+r.id+'">Записать</button>')+'</div></div>';
-  }
-  h+='<button class="btn" id="reg-add">Добавить регулярный платёж</button></div>';
-  const cr=S.regular.filter(r=>r.credit);
-  if(cr.length){h+='<div class="card"><h2>Кредиты</h2>';
-    for(const r of cr){const c=credit(r),pr=c.total?Math.min(1,c.paid/c.total):0;
-      h+='<div class="cred"><div class="row"><button class="pinfo grow" data-edit="'+r.id+'"><b>'+esc(r.name)+'</b><span class="sub">'+
-        (c.rem<=0?'<span style="color:var(--good)">закрыт 🎉</span>':c.stuck?'<span style="color:var(--bad)">платёж меньше процентов</span>':'ещё '+c.n+' '+plural(c.n,'платёж','платежа','платежей')+' · последний — '+MON[+c.end.slice(5)-1]+' '+c.end.slice(0,4))+
-        '</span></button><div class="pright"><span class="sub">осталось</span><b class="num">'+rub(c.rem)+'</b></div></div>'+
-        '<div class="track"><i style="width:'+pr*100+'%;background:var(--good)"></i></div>'+
-        '<div class="row sub" style="font-size:13px"><span class="grow">погашено '+rub(c.paid)+(c.int?'<br>на проценты '+rub(c.int):'')+'</span>'+(c.rem>0?'<button class="btn small" data-pre="'+r.id+'">Досрочно</button>':'')+'</div></div>'}
-    h+='</div>'}
-  const left=act.filter(r=>!regDone(r,m)).reduce((s,r)=>s+r.sum,0);
-  h+='<div class="card"><div class="row"><span class="grow sub">Осталось заплатить в этом месяце</span><b class="num">'+rub(left)+'</b></div><div class="row"><span class="grow sub">Всего регулярных в месяц</span><b class="num">'+rub(act.reduce((s,r)=>s+r.sum,0))+'</b></div></div>';
-  $('plan').innerHTML=h;
-  $('plan').querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>{const r=S.regular.find(x=>x.id===b.dataset.pay);openEntry(r.from,r.to,{amount:String(r.sum),tag:r.tag||'',reg:r.id})});
-  $('plan').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openReg(b.dataset.edit));
-  $('plan').querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const r=S.regular.find(x=>x.id===b.dataset.pre);openEntry(r.from,r.to,{amount:'',tag:r.tag||'',note:'досрочно',reg:r.id,pre:true})});
-  $('reg-add').onclick=()=>openReg(null);
+const PAYMENT_GROUPS={
+  subscription:{title:'Подписки',name:'Подписка',add:'Добавить подписку'},
+  credit:{title:'Кредиты',name:'Кредит',add:'Добавить кредит'},
+  debt:{title:'Долги',name:'Долг',add:'Добавить долг'}
+};
+const paymentOpen=new Map();
+
+function paymentRow(r,month,day){
+  const done=regDone(r,month),active=regActive(r,month),late=active&&!done&&day>r.day;
+  const balance=credit(r);
+  const state=done?'записано':!active?'закрыт':late?'день прошёл':'ожидается';
+  const until=r.until&&!balance?' · до '+MON_S[+r.until.slice(5)-1].toLowerCase()+' '+r.until.slice(2,4):'';
+  const row='<div class="pay"><div class="pday num">'+r.day+'</div>'+
+    '<button class="pinfo" data-edit="'+r.id+'" aria-label="Изменить '+esc(r.name)+'"><b>'+esc(r.name)+'</b>'+
+    '<span class="sub" style="color:'+(late?'var(--warn)':done?'var(--good)':'var(--muted)')+'">'+state+until+'</span></button>'+
+    '<div class="pright"><b class="num">'+rub(regAmount(r,month))+'</b>'+
+    (active&&!done?'<button class="btn small primary" data-pay="'+r.id+'">Записать</button>':'')+'</div></div>';
+  if(!balance)return row;
+  const progress=balance.total?Math.min(1,balance.paid/balance.total):0;
+  let schedule='';
+  if(balance.stuck)schedule='<br>Платёж меньше процентов';
+  else if(paymentKind(r)==='credit'&&balance.end)schedule='<br>Последний платёж в '+MON[+balance.end.slice(5)-1]+' '+balance.end.slice(0,4);
+  return '<div class="cred">'+row+
+    '<div class="track"><i style="width:'+progress*100+'%;background:var(--good)"></i></div>'+
+    '<div class="row sub"><span class="grow">Остаток <b class="num">'+rub(balance.rem)+'</b><br>Погашено '+rub(balance.paid)+
+    (balance.int?' · проценты '+rub(balance.int):'')+schedule+'</span>'+
+    (balance.rem>0?'<button class="btn small" data-pre="'+r.id+'">Досрочно</button>':'')+'</div></div>';
 }
-function openReg(id){
+
+function renderPlan(){
+  const plan=$('plan');
+  if(!S){plan.innerHTML='<h1>Платежи</h1><div class="empty">Сначала загрузи историю или начни с нуля на экране «Монетки».</div>';return}
+  const date=today(),month=ym(date),day=+date.slice(8);
+  const active=S.regular.filter(r=>regActive(r,month));
+  const scheduled=active.reduce((sum,r)=>sum+regAmount(r,month),0);
+  const left=active.filter(r=>!regDone(r,month)).reduce((sum,r)=>sum+regAmount(r,month),0);
+  const sections=Object.entries(PAYMENT_GROUPS).map(([kind,group])=>{
+    const recurring=kind==='subscription';
+    const rows=(recurring?active:S.regular).filter(r=>paymentKind(r)===kind).sort((a,b)=>a.day-b.day);
+    const total=rows.reduce((sum,r)=>sum+(recurring?regAmount(r,month):credit(r).rem),0);
+    const open=paymentOpen.get(kind)??(recurring&&rows.length<=2);
+    return '<details class="card pay-section" data-payment-group="'+kind+'"'+(open?' open':'')+'><summary><h2 class="grow">'+group.title+'</h2>'+
+      '<span class="pright"><span class="sub">'+(recurring?'За месяц':'Остаток')+'</span><b class="num">'+rub(total)+'</b></span>'+
+      '<svg class="arr" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>'+
+      '<div class="secbody">'+rows.map(r=>paymentRow(r,month,day)).join('')+
+      '<button class="btn small" data-reg-add="'+kind+'">'+group.add+'</button></div></details>';
+  });
+  plan.innerHTML='<div class="shead"><h1>Платежи</h1><span class="sub">'+monthLabel(month)+'</span></div>'+sections.join('')+
+    '<div class="card"><div class="row"><span class="grow sub">Осталось в этом месяце</span><b class="num">'+rub(left)+'</b></div>'+
+    '<div class="row"><span class="grow sub">Всего за месяц</span><b class="num">'+rub(scheduled)+'</b></div></div>';
+  plan.querySelectorAll('[data-payment-group]').forEach(section=>section.addEventListener('toggle',()=>{
+    if(section.isConnected)paymentOpen.set(section.dataset.paymentGroup,section.open);
+  }));
+  plan.querySelectorAll('[data-reg-add]').forEach(b=>b.onclick=()=>openReg(null,b.dataset.regAdd));
+  plan.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openReg(b.dataset.edit));
+  plan.querySelectorAll('[data-pay],[data-pre]').forEach(b=>b.onclick=()=>{
+    const r=S.regular.find(x=>x.id===(b.dataset.pay||b.dataset.pre));
+    const pre=Boolean(b.dataset.pre);
+    openEntry(r.from,r.to,{amount:pre?'':String(regAmount(r,month)),tag:r.tag||'',reg:r.id,pre,note:pre?'досрочно':''});
+  });
+}
+
+function openReg(id,initialKind='subscription'){
   const r=id?S.regular.find(x=>x.id===id):{name:'',sum:'',day:1,from:defAcc(),to:'',tag:'',until:''};
-  const opts=(g,sel)=>S.items.filter(x=>g.includes(x.g)&&!x.hidden).map(x=>'<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(x.name)+'</option>').join('');
+  const kind=id?paymentKind(r):initialKind;
+  const balance=credit(r);
+  const opts=(g,sel)=>S.items.filter(x=>x.g===g&&(!x.hidden||x.id===sel))
+    .map(x=>'<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(x.name)+'</option>').join('');
   $('panel').innerHTML='<div class="row"><b class="grow">'+(id?'Платёж':'Новый платёж')+'</b><button class="x" id="r-close" aria-label="Закрыть">✕</button></div>'+
-   '<label class="field">Название<input id="r-name" value="'+esc(r.name)+'" placeholder="Кредит, связь, подписка"></label>'+
-   '<div class="two"><label class="field">Сумма<input id="r-sum" inputmode="numeric" value="'+esc(r.sum)+'"></label><label class="field">День месяца<input id="r-day" inputmode="numeric" value="'+esc(r.day)+'"></label></div>'+
-   '<div class="two"><label class="field">Со счёта<select id="r-from">'+opts(['acc'],r.from)+'</select></label><label class="field">Категория<select id="r-to"><option value="">—</option>'+opts(['exp'],r.to)+'</select></label></div>'+
-   '<div class="two"><label class="field">Метка<input id="r-tag" value="'+esc(r.tag||'')+'"></label><label class="field">Последний месяц<input id="r-until" type="month" value="'+esc(r.until||'')+'"></label></div>'+
-   '<label class="chk"><input type="checkbox" id="r-cr"'+(r.credit?' checked':'')+'> Это кредит — считать остаток долга</label>'+
-   '<div id="r-crf"'+(r.credit?'':' hidden')+'><div class="two"><label class="field">Остаток долга сейчас<input id="r-debt" inputmode="numeric" value="'+esc(r.credit?credit(r).rem:'')+'" placeholder="как в приложении банка"></label><label class="field">Ставка, % годовых<input id="r-rate" inputmode="decimal" value="'+esc(r.rate||'')+'" placeholder="можно пусто"></label></div>'+
-   '<div class="sub" style="font-size:13px;margin:-2px 0 8px">Каждый записанный платёж уменьшит остаток. Со ставкой приложение само отделит проценты, без неё — весь платёж идёт в долг.</div></div>'+
-   '<button class="btn primary" id="r-save">Сохранить</button>'+(id?'<button class="btn danger" id="r-del">Удалить платёж</button>':'');
-  $('sheet').hidden=false;$('r-close').onclick=closeSheet;
-  $('r-cr').onchange=()=>{$('r-crf').hidden=!$('r-cr').checked};
+    '<label class="field">Вид платежа<select id="r-kind">'+Object.entries(PAYMENT_GROUPS).map(([key,group])=>
+      '<option value="'+key+'"'+(kind===key?' selected':'')+'>'+group.name+'</option>').join('')+'</select></label>'+
+    '<label class="field">Название<input id="r-name" value="'+esc(r.name)+'"></label>'+
+    '<div class="two"><label class="field">Сумма платежа<input id="r-sum" inputmode="decimal" value="'+esc(r.sum)+'"></label>'+
+    '<label class="field">День месяца<input id="r-day" inputmode="numeric" value="'+esc(r.day)+'"></label></div>'+
+    '<div class="two"><label class="field">Со счёта<select id="r-from">'+opts('acc',r.from)+'</select></label>'+
+    '<label class="field">Категория расхода<select id="r-to"><option value="">—</option>'+opts('exp',r.to)+'</select></label></div>'+
+    '<div class="two"><label class="field">Метка<input id="r-tag" value="'+esc(r.tag||'')+'"></label>'+
+    '<label class="field" id="r-until-field">Последний месяц<input id="r-until" type="month" value="'+esc(r.until||'')+'"></label></div>'+
+    '<div id="r-crf" class="two"><label class="field">Остаток к возврату<input id="r-debt" inputmode="numeric" value="'+(balance?balance.rem:'')+'"></label>'+
+    '<label class="field" id="r-rate-field">Ставка, % годовых<input id="r-rate" inputmode="decimal" value="'+esc(r.rate||'')+'"></label></div>'+
+    '<button class="btn primary" id="r-save">Сохранить</button>'+(id?'<button class="btn danger" id="r-del">Удалить платёж</button>':'');
+  $('sheet').hidden=false;
+  $('r-close').onclick=closeSheet;
+  const showFields=()=>{
+    const selected=$('r-kind').value;
+    $('r-crf').hidden=selected==='subscription';
+    $('r-until-field').hidden=selected!=='subscription';
+    $('r-rate-field').hidden=selected!=='credit';
+  };
+  $('r-kind').onchange=showFields;
+  showFields();
+  const number=id=>Number($(id).value.replace(/\s/g,'').replace(',','.'));
   $('r-save').onclick=()=>{
-    const v={name:$('r-name').value.trim(),sum:+$('r-sum').value,day:Math.min(31,Math.max(1,+$('r-day').value||1)),from:$('r-from').value,to:$('r-to').value,tag:$('r-tag').value.trim(),until:$('r-until').value};
-    if(!v.name||!v.sum||!v.to){toast('Заполни название, сумму и категорию');return}
-    let rr=r;if(id)Object.assign(r,v);else S.regular.push(rr=Object.assign({id:uid('r')},v));
-    if($('r-cr').checked){const d=Math.round(+$('r-debt').value.replace(/\s/g,'')||0),rate=+$('r-rate').value.replace(',','.')||0,was=rr.credit?credit(rr).rem:null;
-      if(!d){toast('Введи остаток долга');return}
-      if(was!==d){rr.debt=d;rr.debtSkip=S.ops.filter(o=>o.reg===rr.id).map(o=>o.id)}
-      rr.credit=true;if(rate)rr.rate=rate;else delete rr.rate}
-    else{delete rr.credit;delete rr.debt;delete rr.debtSkip;delete rr.rate}
-    persist();closeSheet();render();
+    const kind=$('r-kind').value;
+    const updated={...r,kind,name:$('r-name').value.trim(),sum:number('r-sum'),
+      day:Math.min(31,Math.max(1,Math.trunc(number('r-day'))||1)),from:$('r-from').value,to:$('r-to').value,
+      tag:$('r-tag').value.trim(),until:$('r-until').value};
+    if(!updated.name||!Number.isFinite(updated.sum)||updated.sum<=0||!updated.from||!updated.to){
+      toast('Заполни название, сумму, счёт и категорию');return;
+    }
+    if(kind==='subscription'){
+      delete updated.credit;delete updated.debt;delete updated.debtSkip;delete updated.rate;
+    }else{
+      const debt=Math.round(number('r-debt')),rate=kind==='credit'?number('r-rate'):0;
+      if(!$('r-debt').value.trim()||!Number.isFinite(debt)||debt<0||(!balance&&!debt)||!Number.isFinite(rate)||rate<0){
+        toast('Проверь остаток и ставку');return;
+      }
+      updated.credit=true;
+      if(!balance||balance.rem!==debt||(+r.rate||0)!==rate){
+        updated.debt=debt;
+        updated.debtSkip=id?S.ops.filter(o=>o.reg===id).map(o=>o.id):[];
+      }
+      if(rate)updated.rate=rate;else delete updated.rate;
+    }
+    const before=S.regular;
+    if(id)S.regular=before.map(item=>item.id===id?updated:item);
+    else S.regular=[...before,{...updated,id:uid('r')}];
+    if(!persist()){S.regular=before;return}
+    paymentOpen.set(kind,true);
+    closeSheet();render();
   };
   if(id)$('r-del').onclick=()=>{S.regular=S.regular.filter(x=>x.id!==id);persist();closeSheet();render()};
 }
@@ -1741,7 +1815,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='139 от 08.12.2026';
+const APP_VER='140 от 16.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
