@@ -1468,7 +1468,7 @@ function renderPlan(){
     const recurring=kind==='subscription';
     const rows=(recurring?active:S.regular).filter(r=>paymentKind(r)===kind).sort((a,b)=>a.day-b.day);
     const total=rows.reduce((sum,r)=>sum+(recurring?r.sum:credit(r).rem),0);
-    const open=paymentOpen.get(kind)??(recurring&&rows.length<=2);
+    const open=paymentOpen.get(kind)===true;
     const archived=kind==='credit'?rows.filter(r=>credit(r).rem===0):[];
     const hiddenIds=new Set(archived.map(r=>r.id));
     const visible=rows.filter(r=>!hiddenIds.has(r.id));
