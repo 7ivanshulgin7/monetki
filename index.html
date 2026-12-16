@@ -1248,6 +1248,7 @@ function renderEntry(){
      (E.newSub?'<div class="nsub"><div class="sub">Подкатегория уточняет, откуда пришли деньги в «'+esc(a.name)+'»</div><input id="ns-name" value="'+esc(E.nsName||'')+'" placeholder="Например: '+(a.name==='Активы'?'Дивиденды':'Премия')+'" maxlength="24" autocomplete="off">'+nsAskHtml(a)+'<div class="row" style="gap:8px"><button class="btn small" id="ns-cancel">Отмена</button><button class="btn small primary grow" id="ns-ok">Добавить</button></div></div>':''):'')+
    '<div class="row edate"><button class="chip" data-d="'+today()+'" aria-pressed="'+(E.d===today())+'">Сегодня</button><button class="chip" data-d="'+yd+'" aria-pressed="'+(E.d===yd)+'">Вчера</button><input id="e-date" type="date" value="'+E.d+'" max="'+today()+'" aria-label="Дата"></div>'+
    '<div class="keys calc">'+['1','2','3','⌫','4','5','6','+','7','8','9','−','00','0','×','='].map(k=>'<button data-k="'+k+'"'+(/[⌫+−×=]/.test(k)?' class="op"':'')+'>'+k+'</button>').join('')+'</div>'+
+   (a&&a.g==='in'&&b&&b.g==='acc'?'<label class="chk"><input type="checkbox" id="e-borrowed"'+(E.borrowed?' checked':'')+'> Заёмные деньги</label>':'')+
    '<button class="btn primary" id="e-save">'+(E.edit?'Сохранить изменения':'Записать')+'</button>'+
    (E.edit?'<button class="btn danger" id="o-del">Удалить операцию</button><button class="btn" id="o-del-yes" hidden>Точно удалить</button>':'');
   {const fc=b&&b.g==='exp'?b:a;if(fc&&!E.edit){$('panel').insertAdjacentHTML('beforeend','<button class="hlink" id="e-hist">История '+(fc.g==='exp'?'категории':fc.g==='in'?'дохода':'счёта')+' «'+esc(fc.name)+'» ›</button>');$('e-hist').onclick=()=>showHist(fc.id)}}
@@ -1291,6 +1292,7 @@ function renderEntry(){
       persist();E.tag=n;E.newSub=false;renderEntry();toast('Добавлена подкатегория «'+n+'»')};
     $('ns-ok').onclick=ok;$('ns-name').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok()}}}
   $('panel').querySelectorAll('[data-d]').forEach(c=>c.onclick=()=>{keepFields();E.d=c.dataset.d;renderEntry()});
+  if($('e-borrowed'))$('e-borrowed').onchange=e=>{E.borrowed=e.target.checked};
   $('e-save').onclick=saveEntry;
   if(E.edit){const id=E.edit;$('o-del').onclick=()=>{$('o-del').hidden=true;$('o-del-yes').hidden=false};
     $('o-del-yes').onclick=()=>{S.ops=S.ops.filter(x=>x.id!==id);persist();closeSheet();toast('Удалено');render()}}
@@ -1305,6 +1307,8 @@ function saveEntry(){
   const old=E.edit&&S.ops.find(x=>x.id===E.edit);
   const op=old||{id:uid('o')};Object.assign(op,{d:E.d,from:E.from,to:E.to,sum:n});
   if(E.tag)op.tag=E.tag;else delete op.tag;if(E.note)op.note=E.note;else delete op.note;if(E.reg)op.reg=E.reg;if(E.pre)op.pre=true;
+  if(E.borrowed&&byId(E.from).g==='in'&&byId(E.to).g==='acc')op.borrowed=true;
+  else delete op.borrowed;
   // если считал на калькуляторе — запоминаем само выражение, его видно в истории
   {const ex=String(E.amount||'').replace(/[+−×]+$/,'');if(/\d[+−×]\d/.test(ex))op.calc=ex;else delete op.calc}
   const msg=byId(E.from).name+' → '+byId(E.to).name+': '+rub(n);
@@ -1402,7 +1406,7 @@ function renderHist(){
       h+='<div class="day"><span>'+(+o.d.slice(8))+' '+MON[+o.d.slice(5,7)-1]+'</span>'+(ds?'<span class="dsum">'+(day===today()?'траты за сегодня':'траты за день')+' <b class="num">'+(ds>0?'−':'+')+rub(Math.abs(ds))+'</b></span>':'')+'</div>'}
     const a=byId(o.from)||{name:'?',g:'acc'},b=byId(o.to)||{name:'?',g:'exp'};
     const sign=b.g==='exp'?'−':a.g==='in'?'+':'';
-    h+='<div class="swr"><div class="swa"><button class="se" data-se="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>'+'Править</button><button class="sd" data-sd="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'+'Удалить</button></div><button class="op" data-op="'+o.id+'"><span class="duo"><span class="dot" style="background:'+colorVar[a.g]+'">'+svg(ICONS[a.icon]||ICONS.star,17)+'</span><span class="dot" style="background:'+colorVar[b.g]+'">'+svg(ICONS[b.icon]||ICONS.star,17)+'</span></span><span class="grow"><span class="t">'+esc(b.g==='exp'?b.name:a.name+' → '+b.name)+'</span><br><span class="sub">'+esc([b.g==='exp'?a.name:'',o.tag,o.note].filter(Boolean).join(' · '))+'</span></span><span class="a num" style="color:'+(sign==='+'?'var(--good)':'var(--fg)')+'">'+sign+rub(o.sum)+(o.calc?'<small class="calc">'+esc(o.calc.replace(/([+−×])/g,' $1 '))+'</small>':'')+'</span></button></div>';
+    h+='<div class="swr"><div class="swa"><button class="se" data-se="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>'+'Править</button><button class="sd" data-sd="'+o.id+'">'+'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'+'Удалить</button></div><button class="op" data-op="'+o.id+'"><span class="duo"><span class="dot" style="background:'+colorVar[a.g]+'">'+svg(ICONS[a.icon]||ICONS.star,17)+'</span><span class="dot" style="background:'+colorVar[b.g]+'">'+svg(ICONS[b.icon]||ICONS.star,17)+'</span></span><span class="grow"><span class="t">'+esc(b.g==='exp'?b.name:a.name+' → '+b.name)+'</span><br><span class="sub">'+esc([b.g==='exp'?a.name:'',o.borrowed?'Заёмные':'',o.tag,o.note].filter(Boolean).join(' · '))+'</span></span><span class="a num" style="color:'+(sign==='+'?'var(--good)':'var(--fg)')+'">'+sign+rub(o.sum)+(o.calc?'<small class="calc">'+esc(o.calc.replace(/([+−×])/g,' $1 '))+'</small>':'')+'</span></button></div>';
   }
   $('hist').innerHTML=h;
   if($('h-prev')){$('h-prev').onclick=()=>{month=addMonth(month,-1);render()};$('h-next').onclick=()=>{month=addMonth(month,1);render()}}
@@ -1424,7 +1428,7 @@ function renderHist(){
 function openOp(id){
   // нажатие на операцию в истории — сразу редактор: счёт, категория, сумма, дата, метка, заметка; там же удаление
   const o=S.ops.find(x=>x.id===id);if(!o)return;
-  openEntry(o.from,o.to,{edit:id,amount:o.calc&&calcVal(o.calc)===o.sum?o.calc:String(o.sum),d:o.d,tag:o.tag||'',note:o.note||'',reg:o.reg||null,pre:!!o.pre});
+  openEntry(o.from,o.to,{edit:id,amount:o.calc&&calcVal(o.calc)===o.sum?o.calc:String(o.sum),d:o.d,tag:o.tag||'',note:o.note||'',reg:o.reg||null,pre:!!o.pre,borrowed:!!o.borrowed});
 }
 
 /* ---------- платежи ---------- */
@@ -1858,7 +1862,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='141 от 16.12.2026';
+const APP_VER='142 от 16.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>
