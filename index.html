@@ -922,6 +922,10 @@ const tipRow=(ic,html,col,btns,act)=>'<div'+(act?' class="tlink" data-act="'+act
 // главный экран: одна цифра, полоска и до 3 строк; дела (вчера пусто, копия, переоценка) идут первыми
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const STANDALONE=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+// Для уже установленных копий, пока браузер не обновил манифест.
+if(STANDALONE&&screen.orientation?.lock){
+  screen.orientation.lock('portrait-primary').catch(()=>{});
+}
 if(IOS&&!STANDALONE)document.documentElement.classList.add('ios-tab');
 function openA2hs(){$('panel').innerHTML='<div class="row"><b class="grow" style="font-size:17px">Установить на айфон</b><button class="x" id="a2-close" aria-label="Закрыть">✕</button></div>'+
   '<div class="sub">Так Монетки открываются как обычное приложение: на весь экран, без панелей Safari, и смогут присылать напоминания.</div>'+
@@ -1949,7 +1953,7 @@ function catSpend(id,m,day){let s=0;for(const o of S.ops){if(ym(o.d)!==m||(day&&
 
 /* ---------- ещё ---------- */
 // Версия приложения: поднимать вместе с CACHE в sw.js — видно внизу «Ещё», пришло ли обновление
-const APP_VER='144 от 28.12.2026';
+const APP_VER='145 от 28.12.2026';
 // Авторская подпись itivan с быком из бренд-архива.
 const SIG=`<svg class="sig" viewBox="0 -24 229 106" role="img" aria-label="itivan" xmlns="http://www.w3.org/2000/svg"><svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160"><polyline class="vo" points="64,-20 150,172 236,-20" fill="none" stroke-width="42"/><polyline points="64,-20 150,172 236,-20" fill="none" stroke="#FF2E93" stroke-width="30"/></svg>
   <svg x="2" y="5" width="80" height="74" viewBox="40 0 220 160" style="overflow:visible"><g style="fill:var(--bg);stroke:var(--bg)" stroke-width="20" stroke-linejoin="round"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g><g fill="currentColor"><path d="M150 0 L100 0 Q66 0 48 -44 Q48 30 100 30 L150 30 Z"/><path d="M150 0 L200 0 Q234 0 252 -44 Q252 30 200 30 L150 30 Z"/><path d="M135 0 H165 V160 H135 Z"/></g></svg>

@@ -1,5 +1,5 @@
 // Офлайн-кэш. При обновлении сайта поднять версию в CACHE.
-const CACHE = "monetki-v144";
+const CACHE = "monetki-v145";
 const cacheVersion = name => Number(name.slice("monetki-v".length));
 const START_URL = self.registration.scope;
 const APP_SHELL = new URL("index.html", START_URL).href;
